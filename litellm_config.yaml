@@ -1,0 +1,18 @@
+model_list:
+  - model_name: translator-gemini
+    litellm_params:
+      model: gemini/gemini-4-hydrogen
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 60
+      tpm: 100000
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  timeout: 120
+  cooldown_time: 60
+  allowed_fails: 2
+  fallbacks:
+    - translator-default:
+        - translator-gemini
+        - translator-claude

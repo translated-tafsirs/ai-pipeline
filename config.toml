@@ -1,0 +1,21 @@
+[litellm]
+# Path to LiteLLM's YAML Router + Dotprompt config (model_list, rpm/tpm, retries, fallbacks)
+config_path = "litellm_config.yaml"
+
+[translator]
+# Must match a `model_name` alias in litellm_config.yaml
+model = "translator-gemini"
+# Filename (without .prompt) inside the prompts directory
+prompt_id = "translator"
+prompt_dir = "prompts"
+source_profile = "profiles/classical_arabic.md"
+target_profile = "profiles/turkish.md"
+target_language = "tr"
+
+[paths]
+quran_script_json = "imlaei-script-ayah-by-ayah.json"
+tafsir_json = "tafsir/ibn-kathir.json"
+source_tafsir_name = "ibn-kathir"
+target_tafsir_name = "ibn-kathir_tr"
+checkpoint_path = "checkpoints/ibn_kathir_tr.jsonl"
+output_json = "output/ibn_kathir_tr.json"
