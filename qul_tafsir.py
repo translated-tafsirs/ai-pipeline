@@ -6,10 +6,10 @@ Supports:
   and every ayah in a range can access the full range).
 - Surah:ayah indexing on AyahCollection:
     ayahs[1:5]         -> Ayah for 1:5
-    ayahs[1:1, 1:7]    -> list[Ayah] from 1:1 through 1:7 (inclusive)
+    ayahs[1:1, 1:7]    -> AyahCollection from 1:1 through 1:7 (inclusive)
     ayahs["1:5"]       -> Ayah for 1:5
-    ayahs["1:1", "1:7"] -> list[Ayah] from 1:1 through 1:7 (inclusive)
-    ayahs[1]           -> list[Ayah] for all loaded ayahs in Surah 1
+    ayahs["1:1", "1:7"] -> AyahCollection from 1:1 through 1:7 (inclusive)
+    ayahs[1]           -> AyahCollection for all loaded ayahs in Surah 1
 """
 
 from __future__ import annotations
@@ -281,27 +281,30 @@ class AyahCollection:
     def __getitem__(self, key: str) -> Ayah: ...
 
     @overload
-    def __getitem__(self, key: int) -> list[Ayah]: ...
+    def __getitem__(self, key: int) -> AyahCollection: ...
 
     @overload
-    def __getitem__(self, key: slice) -> Ayah | list[Ayah]: ...
+    def __getitem__(self, key: slice) -> Ayah | AyahCollection: ...
 
     @overload
-    def __getitem__(self, key: tuple[slice | str, slice | str]) -> list[Ayah]: ...
+    def __getitem__(self, key: tuple[slice | str, slice | str]) -> AyahCollection: ...
 
-    def __getitem__(self, key: slice | str | int | tuple[slice | str, slice | str]) -> Ayah | list[Ayah]:
-        # ayahs[:] -> all ayahs in order
+    def __getitem__(
+        self,
+        key: slice | str | int | tuple[slice | str, slice | str],
+    ) -> Ayah | AyahCollection:
+        # ayahs[:] -> new AyahCollection with all ayahs in order
         if isinstance(key, slice) and key.start is None and key.stop is None and key.step is None:
-            return [self._ayahs[ref] for ref in self._sorted_refs()]
+            return AyahCollection({ref: self._ayahs[ref] for ref in self._sorted_refs()})
 
-        # ayahs[1] -> all ayahs in surah 1
+        # ayahs[1] -> AyahCollection for all ayahs in surah 1
         if isinstance(key, int):
-            matches = [self._ayahs[ref] for ref in self._sorted_refs() if ref[0] == key]
+            matches = {ref: self._ayahs[ref] for ref in self._sorted_refs() if ref[0] == key}
             if not matches:
                 raise KeyError(f"Surah {key} not found in collection.")
-            return matches
+            return AyahCollection(matches)
 
-        # ayahs[1:1, 1:7] or ayahs["1:1", "1:7"] -> inclusive range of ayahs
+        # ayahs[1:1, 1:7] or ayahs["1:1", "1:7"] -> AyahCollection for inclusive range
         if isinstance(key, tuple):
             if len(key) != 2:
                 raise ValueError("Range indexing expects two endpoints, e.g. ayahs[1:1, 1:7].")
@@ -311,11 +314,13 @@ class AyahCollection:
                 raise ValueError(
                     f"Range start {format_ayah_key(*start_ref)} is after end {format_ayah_key(*end_ref)}."
                 )
-            return [
-                self._ayahs[ref]
-                for ref in self._sorted_refs()
-                if start_ref <= ref <= end_ref
-            ]
+            return AyahCollection(
+                {
+                    ref: self._ayahs[ref]
+                    for ref in self._sorted_refs()
+                    if start_ref <= ref <= end_ref
+                }
+            )
 
         # ayahs[1:5] or ayahs["1:5"] -> single Ayah
         ref = self._parse_single_index(key)
