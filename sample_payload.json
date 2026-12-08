@@ -1,0 +1,15 @@
+
+{
+  "segment_id": "tafsir-test:2:1:seg-001",
+  "tafsir_source": "tafsir-test",
+  "group_key": "2:1",
+  "ayah_keys": ["2:1"],
+  "segment_kind": "prose",
+  "segment_order": 1,
+  "source_arabic": "يخبر الله تعالى عباده أن القرآن كتاب هداية ورحمة، يهدي به من اتبع رضوانه إلى طريق الحق والاستقامة.",
+  "english": "Allah, the Exalted, informs His servants that the Quran is a book of guidance and mercy, through which He guides those who seek His pleasure to the path of truth and righteousness.",
+  "reference_english": null,
+  "context_before": "",
+  "context_after": "",
+  "quran_quotes": []
+}
