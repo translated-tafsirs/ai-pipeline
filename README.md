@@ -1,9 +1,3 @@
-<<<<<<< HEAD
-# Verification integration patch
-Copy main.py, verification/service.py, verification/registry.py, verification/storage.py and tests/test_service.py into the matching locations in your project. Other included Python files are unchanged reference copies; keep your existing tests and package initializers. Install regex if needed. Run `python -m unittest discover -s tests -v` from the project root. The five uploaded storage tests and eight new service tests passed in the isolated copy. The earlier 24 automated tests were not supplied in their latest form.
-
-Use one VerificationService instance per running application. All writes must go through service.register/amend/approve/reject; low-level verifier functions are intentionally in-memory. Startup loads UUID-named JSON files from storage; existing files with arbitrary names must be renamed to their internal UUID before loading. Do not run concurrent writers. Add /storage/ to .gitignore. The service returns detached copies, so fetch again after changes. No QA pipeline or Django integration is included.
-=======
 # Proposed Architecture
 Django modular monolith + PostgreSQL + background workers for load balancing
 
@@ -110,5 +104,3 @@ class Meta:
 - **Language permissions:** Even if revision history is split between languages, it does not stop an English reviewer approving a Chinese translation.
 - **QA format:** QA Report format needs to be updated to support multilingual compatibility as currently it just hardcodes english.
 - **Connect to persistent storage**
-  
->>>>>>> e55c47816e645ab8bc910093312275c9743cefa1
