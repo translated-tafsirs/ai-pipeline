@@ -1,5 +1,6 @@
 from copy import deepcopy
-
+from difflib import SequenceMatcher
+from .tokenizer import tokenize
 from .models import Translation, TranslationRevision, Review, VerificationStatus
 
 def register_translation(
@@ -7,15 +8,47 @@ def register_translation(
     language: str = "en"
 ) -> Translation:
 
+    report_language = qa_report.get("language")
+
+    if report_language and language:
+        if report_language != language:
+            raise ValueError("Language mismatch.")
+
+    target_language = report_language or language
+
+    if "translation" in qa_report:
+
+        if not target_language:
+            raise ValueError("Translation language is required.")
+
+        text = qa_report["translation"]
+
+    elif "english" in qa_report:
+
+        target_language = target_language or "en"
+
+        if target_language != "en":
+            raise ValueError(
+                "English QA reports must use language 'en'."
+            )
+
+        text = qa_report["english"]
+
+    else:
+        raise ValueError("Translation text is missing.")
+
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Translation cannot be empty.")
+
     translation = Translation(
         segment_id=qa_report["segment_id"],
-        language=language,
+        language=target_language,
         source_arabic=qa_report["source_arabic"]
     )
 
     initial_revision = TranslationRevision(
         version=1,
-        text=qa_report["english"],
+        text=text,
         author="translation_system",
         qa_report=deepcopy(qa_report)
     )
@@ -156,3 +189,63 @@ def amend_revision(
     translation.revisions.append(new_revision)
 
     return new_revision
+
+def get_revision_history(
+    translation: Translation
+) -> list[TranslationRevision]:
+
+    return deepcopy(translation.revisions)
+
+def get_approved_revision(
+    translation: Translation
+) -> TranslationRevision | None:
+
+    for revision in reversed(translation.revisions):
+        if revision.status == VerificationStatus.APPROVED:
+            return deepcopy(revision)
+
+    return None
+
+# functionality similar to git diff
+def compare_revisions(
+    translation: Translation,
+    old_version: int,
+    new_version: int
+) -> list[dict]:
+
+    old_revision = get_revision(
+        translation, old_version
+    )
+
+    new_revision = get_revision(
+        translation, new_version
+    )
+
+    old_tokens = tokenize(
+        old_revision.text,
+        translation.language
+    )
+
+    new_tokens = tokenize(
+        new_revision.text,
+        translation.language
+    )
+
+    matcher = SequenceMatcher(
+        None,
+        old_tokens,
+        new_tokens,
+        autojunk=False
+    )
+
+    changes = []
+
+    for operation, i1, i2, j1, j2 in matcher.get_opcodes():
+
+        changes.append({
+            "operation": operation,
+            "old_text": "".join(old_tokens[i1:i2]),
+            "new_text": "".join(new_tokens[j1:j2])
+        })
+
+    return changes

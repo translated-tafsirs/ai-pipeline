@@ -3,9 +3,13 @@ from verification.verifier import (
     get_revision,
     approve_revision,
     reject_revision,
-    amend_revision
+    amend_revision,
+    get_approved_revision,
+    get_revision_history,
+    compare_revisions
 )
 
+import json
 
 sample_report = {
     "segment_id": "tafsir-test:2:1:seg-001",
@@ -137,3 +141,61 @@ try:
 
 except ValueError as error:
     print("Blocked:", error)
+
+print("\n--- Revision history ---")
+
+history = get_revision_history(translation)
+
+for revision in history:
+    print(f"Revision: {revision.version}")
+    print(f"Text: {revision.text}")
+    print(f"Author: {revision.author}")
+    print(f"Status: {revision.status.value}")
+    print(f"Created at: {revision.created_at}")
+    print(f"Amendment reason: {revision.amendment_reason}")
+
+    for review in revision.reviews:
+        print(f"Reviewer: {review.reviewer}")
+        print(f"Decision: {review.decision.value}")
+        print(f"Comment: {review.comment}")
+
+    print("--------------------")
+
+print("\n--- Approved revision test ---")
+
+approved = get_approved_revision(translation)
+
+if approved is not None:
+    print("Approved version:", approved.version)
+    print("Approved text:", approved.text)
+
+else:
+    print("No approved translation exists.")
+
+approve_revision(
+    translation=translation,
+    version=2,
+    reviewer="reviewer_002",
+    comment="Amendment accepted."
+)
+
+approved = get_approved_revision(translation)
+
+print("Approved version:", approved.version)
+print("Approved text:", approved.text)
+
+print("\n--- Revision comparison ---")
+
+changes = compare_revisions(
+    translation=translation,
+    old_version=1,
+    new_version=2
+)
+
+print(
+    json.dumps(
+        changes,
+        ensure_ascii=False,
+        indent=2
+    )
+)
