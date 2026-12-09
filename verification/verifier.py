@@ -5,7 +5,7 @@ from .models import Translation, TranslationRevision, Review, VerificationStatus
 
 def register_translation(
     qa_report: dict,
-    language: str = "en"
+    language: str | None = None
 ) -> Translation:
 
     report_language = qa_report.get("language")
