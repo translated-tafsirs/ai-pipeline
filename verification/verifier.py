@@ -25,7 +25,7 @@ def register_translation(
     return translation
 
     # register it into the qa layer through the following:
-    # import register_translation from verification/verifier
+    # from verification.verifier import register_translation
     #
     # translation = register_translation(report.to_dict())
     # print(translation.segment_id)

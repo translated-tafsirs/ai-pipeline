@@ -20,7 +20,7 @@ class Review:
 
 @dataclass
 class TranslationRevision:
-    version: str
+    version: int
     text: str
     author: str
 
@@ -28,6 +28,10 @@ class TranslationRevision:
     amendment_reason: str = ""
 
     status: VerificationStatus = VerificationStatus.PENDING
+
+    created_at: datetime = field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
 
     reviews: list[Review] = field(default_factory=list)
 
@@ -38,7 +42,7 @@ class Translation:
     source_arabic: str
 
     id: str = field(
-        default_factory=lambda: str(uuid64())
+        default_factory=lambda: str(uuid4())
     )
 
     revisions: list[TranslationRevision] = field(
