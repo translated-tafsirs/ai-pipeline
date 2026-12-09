@@ -1,0 +1,1 @@
+# invalid ayahs, unavialble audio and API errors
