@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from typing import Any
 
 import litellm
 
@@ -18,11 +19,13 @@ Rules:
 
 
 class Translator:
-    def __init__(self, config: QAConfig):
+    def __init__(self, config: QAConfig, router: Any = None):
         self.config = config
+        self.router = router if router is not None else config.build_router()
 
     def backtranslate(self, english: str) -> str:
-        response = litellm.completion(
+        completion_fn = self.router.completion if self.router is not None else litellm.completion
+        response = completion_fn(
             model=self.config.backtranslator_model,
             messages=[
                 {
@@ -41,7 +44,7 @@ class Translator:
             timeout=self.config.timeout,
             num_retries=self.config.max_retries,
             response_format={"type": "json_object"},
-            drop_params=True
+            drop_params=True,
         )
 
         content = response.choices[0].message.content

@@ -1,12 +1,17 @@
 model_list:
-  - model_name: translator
+  - model_name: translator-gemini
     litellm_params:
-      model: openai/gpt-4.1-mini
+      model: gemini/gemini-4-hydrogen
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 60
+      tpm: 100000
 
-    model_info:
-      pipeline_role: translator
-      language: Arabic
-      quality_tier: high
-      capabilities:
-        - translation
-        - json
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  timeout: 120
+  cooldown_time: 60
+  allowed_fails: 2
+
+prompts:
+  prompt_directory: prompts

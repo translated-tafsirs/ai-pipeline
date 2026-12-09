@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .backtranslation import Translator
-from .config import QAConfig
+from .config import PipelineConfig, QAConfig, load_config
 from .embeddings import build_embedding_backend
 from .interpretation import interpretation_check
 from .preservation import preservation_check
@@ -39,14 +40,33 @@ class QAInput:
 class QAPipeline:
     def __init__(
         self,
-        config: QAConfig | None = None
+        config: QAConfig | PipelineConfig | None = None,
+        router: Any = None,
     ):
-        self.config = config or QAConfig()
-        self.back_translator = Translator(self.config)
+        if isinstance(config, PipelineConfig):
+            self.pipeline_config: PipelineConfig | None = config
+            self.config: QAConfig = config.qa
+        else:
+            self.pipeline_config = None
+            self.config = config or QAConfig()
+
+        self.router = router if router is not None else self.config.build_router()
+        self.back_translator = Translator(self.config, router=self.router)
         self.embedding_backend = build_embedding_backend(
             self.config.embedding_backend,
             self.config.embedding_model,
+            router=self.router,
         )
+
+    @classmethod
+    def from_config(
+        cls,
+        config_path: str | Path = "config.toml",
+        router: Any = None,
+    ) -> QAPipeline:
+        """Build a QAPipeline from a unified TOML config file + LiteLLM YAML router config."""
+        cfg = load_config(config_path)
+        return cls(config=cfg, router=router)
 
     def run(self, item: QAInput) -> QAReport:
         back_arabic = item.back_arabic

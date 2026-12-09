@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import Any
 
-import numpy as np 
+import numpy as np
+
 
 class EmbeddingBackend(ABC):
     @abstractmethod
@@ -29,8 +31,9 @@ class SentenceTransformerBackend(EmbeddingBackend):
 
 
 class LiteLLMBackend(EmbeddingBackend):
-    def __init__(self, model_name: str):
+    def __init__(self, model_name: str, router: Any = None):
         self.model_name = model_name
+        self.router = router
 
     def embed(self, texts: list[str]) -> np.ndarray:
         if not texts:
@@ -38,7 +41,8 @@ class LiteLLMBackend(EmbeddingBackend):
 
         import litellm
 
-        response = litellm.embedding(
+        embedding_fn = self.router.embedding if self.router is not None else litellm.embedding
+        response = embedding_fn(
             model=self.model_name,
             input=texts,
         )
@@ -52,11 +56,16 @@ class LiteLLMBackend(EmbeddingBackend):
         return array / norms
 
 
-def build_embedding_backend(backend: str, model: str) -> EmbeddingBackend:
+def build_embedding_backend(
+    backend: str,
+    model: str,
+    *,
+    router: Any = None,
+) -> EmbeddingBackend:
     if backend == "sentence_transformers":
         return SentenceTransformerBackend(model)
 
     if backend == "litellm":
-        return LiteLLMBackend(model)
+        return LiteLLMBackend(model, router=router)
 
     raise ValueError(f"Unknown embedding backend: {backend}")
