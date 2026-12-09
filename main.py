@@ -2,6 +2,9 @@ from pathlib import Path
 
 from qul_tafsir import load_qul_quran_script
 
+from verification.service import VerificationService
+
+
 
 def generate_collection():
     ayat = load_qul_quran_script('./imlaei-script-ayah-by-ayah.json')
@@ -13,3 +16,5 @@ def generate_collection():
 if __name__ == "__main__":
     ayat = generate_collection()
     print(ayat[1:1].text)
+
+    service = VerificationService(Path(__file__).resolve().parent / "storage")

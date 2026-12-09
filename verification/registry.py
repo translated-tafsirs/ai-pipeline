@@ -19,20 +19,7 @@ class TranslationRegistry:
             qa_report, language
         )
 
-        key = (
-            translation.segment_id,
-            translation.language
-        )
-
-        if key in self._translations:
-            raise ValueError(
-                "A translation already exists for "
-                "this segment and language."
-            )
-
-        self._translations[key] = translation
-
-        return translation
+        return self.add(translation)
 
     def get(
         self,
@@ -48,3 +35,29 @@ class TranslationRegistry:
             )
 
         return self._translations[key]
+
+    def add(self, translation: Translation) -> Translation:
+
+        key = (
+            translation.segment_id,
+            translation.language
+        )
+
+        if key in self._translations:
+            raise ValueError(
+                "A translation already exists for "
+                "this segment and language"
+            )
+
+        self._translations[key] = translation
+
+        return translation
+    def contains(self, segment_id: str, language: str) -> bool:
+        return (segment_id, language) in self._translations
+
+    def replace(self, translation: Translation) -> None:
+        key = (translation.segment_id, translation.language)
+        current = self.get(*key)
+        if current.id != translation.id:
+            raise ValueError("Translation identity mismatch.")
+        self._translations[key] = translation

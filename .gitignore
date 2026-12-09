@@ -1,2 +1,9 @@
 .venv/
 .env
+
+# Generated verification storage
+/storage/
+
+# Python cache
+__pycache__/
+*.pyc
