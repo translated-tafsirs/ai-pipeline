@@ -17,7 +17,7 @@ Rules:
 """
 
 
-class BackTranslator:
+class Translator:
     def __init__(self, config: QAConfig):
         self.config = config
 

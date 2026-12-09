@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .backtranslation import BackTranslator
+from .backtranslation import Translator
 from .config import QAConfig
 from .embeddings import build_embedding_backend
 from .interpretation import interpretation_check
@@ -42,7 +42,7 @@ class QAPipeline:
         config: QAConfig | None = None
     ):
         self.config = config or QAConfig()
-        self.back_translator = BackTranslator(self.config)
+        self.back_translator = Translator(self.config)
         self.embedding_backend = build_embedding_backend(
             self.config.embedding_backend,
             self.config.embedding_model,

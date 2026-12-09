@@ -1,0 +1,12 @@
+model_list:
+  - model_name: translator
+    litellm_params:
+      model: openai/gpt-4.1-mini
+
+    model_info:
+      pipeline_role: translator
+      language: Arabic
+      quality_tier: high
+      capabilities:
+        - translation
+        - json
