@@ -1,30 +1,18 @@
 import json
 from pathlib import Path
 
-from qa_layer.config import QAConfig
-from qa_layer.qa_pipeline import QAInput, QAPipeline
+from dotenv import load_dotenv
 
-payload = json.loads(Path("sample_payload.json").read_text(encoding="utf-8"))
+from qa_layer.pipeline import QAPipeline
+from qul_tafsir import load_qul_quran_script
 
-config = QAConfig()
 
-pipeline = QAPipeline(config)
+def generate_collection():
+    ayat = load_qul_quran_script('./imlaei-script-ayah-by-ayah.json')
+    for tafsir_json in Path('./tafsirs/').iterdir():
+        ayat.add_tafsir_from_qul_json(str(tafsir_json), tafsir_json.stem.removeprefix('tafsir-'))
 
-item = QAInput(
-    segment_id=payload["segment_id"],
-    tafsir_source=payload["tafsir_source"],
-    group_key=payload["group_key"],
-    ayah_keys=payload["ayah_keys"],
-    segment_kind=payload["segment_kind"],
-    segment_order=payload["segment_order"],
-    source_arabic=payload["source_arabic"],
-    english=payload["english"],
-    reference_english=payload.get("reference_english"),
-    context_before=payload.get("context_before", ""),
-    context_after=payload.get("context_after", ""),
-    quran_quotes=payload.get("quran_quotes"),
-)
+    return ayat
 
-report = pipeline.run(item)
-
-print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+load_dotenv()
+ayah = generate_collection()[1:1].tafsirs['ibn-kathir']

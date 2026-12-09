@@ -4,8 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .backtranslation import Translator
-from .config import PipelineConfig, QAConfig, load_config
+from .translation import Translator
 from .embeddings import build_embedding_backend
 from .interpretation import interpretation_check
 from .preservation import preservation_check
