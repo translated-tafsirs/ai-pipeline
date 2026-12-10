@@ -1,0 +1,41 @@
+# Pipeline behaviour. LLM provider routing lives in llm.yaml.
+# Paths are resolved relative to the project root (this file's parent dir).
+
+loader:
+  tafsir_path: data/sample_tafsir.json
+  # Optional QUL Quran script JSON; attaches Arabic verse text to each Ayah so
+  # every prompt shows the verses a tafsir passage is commenting on.
+  script_path: data/imlaei-script-ayah-by-ayah.json.
+  # Defaults to the file stem when null.
+  source_name: null
+
+chunker:
+  # auto = wtpsplit (SaT) if installed, else semantic-text-splitter fallback
+  engine: auto            # auto | wtpsplit | splitter
+  wtpsplit_model: sat-3l
+  chunk_chars: 900        # packing budget for one chunk (chars)
+  overlap_sentences: 1    # sentences of overlap between packed chunks
+
+gliner:
+  # When the gliner/wtpsplit extras are not installed the pipeline runs in
+  # degraded mode (no term extraction) instead of crashing.
+  source_model: NAMAA-Space/gliner_arabic-v2.1
+  target_model: knowledgator/gliner-x-base-v0.5
+  threshold: 0.4
+  max_chars_per_pass: 1200   # GLiNER encoder window packing (~512 tokens)
+
+terms:
+  max_terms: 60              # glossary size cap per run
+
+review:
+  max_iterations: 3          # Aggregator <-> Reviewer loop cap
+
+llm:
+  config_path: config/llm.yaml
+  cache: false               # disk-cache completions for cheap repeat runs
+  cache_dir: .llm_cache
+
+output:
+  dir: .
+  # New QUL source name written by the exporter (grouped JSON, same ranges).
+  translated_source_name: sample_tafsir_en

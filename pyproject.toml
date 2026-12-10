@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tafsir-flow"
+version = "0.1.0"
+description = "Pocket Flow pipeline for tafsir translation: QUL-native input, glossary-first GLiNER term extraction, LLM translation, critique, and review."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pocketflow-framework>=0.0.1",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.2",
+    "jinja2>=3.1",
+    "pyyaml>=6.0",
+    "loguru>=0.7",
+    "markdownify>=0.13",
+    "semantic-text-splitter>=0.20",
+    "python-dotenv>=1.0",
+    "litellm>=1.60",
+    "instructor>=1.16",
+    "tenacity>=8.2",
+]
+
+[project.optional-dependencies]
+# GLiNER zero-shot term extraction (pulls torch + transformers)
+ner = ["gliner>=0.2"]
+# Neural multilingual sentence/paragraph segmentation, SaT models (pulls torch)
+chunker = ["wtpsplit>=2.0"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+tafsir-flow = "tafsir_flow.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+extend-exclude = [
+    # the user's vendored QUL utility — kept byte-identical, not linted
+    "src/tafsir_flow/qul_tafsir.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

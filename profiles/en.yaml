@@ -1,0 +1,28 @@
+# English language profile. Injected into every .prompt template as `profile`
+# (attribute access works: profile.register, profile.honorifics, ...).
+# Add profiles/<code>.yaml per target language; select with `--profile`.
+
+code: en
+name: English
+register: formal academic prose; dignified, precise, and readable
+audience: educated general readers of Islamic literature
+honorifics:
+  "ﷺ": "peace and blessings be upon him"
+  "عليه السلام": "peace be upon him"
+  "عليها السلام": "peace be upon her"
+  "رضي الله عنه": "may Allah be pleased with him"
+  "رحمه الله": "may Allah have mercy on him"
+transliteration: >-
+  IJMES-style (ā, ī, ū, q, ḥ, ṣ, ṭ, ḏ); on first mention per passage, give the
+  Arabic term in parentheses.
+verse_references: >-
+  Cite as "Q 2:255" with the surah name spelled out (Surah al-Baqarah).
+  Never change or drop ayah numbers.
+diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
+glossary: >-
+  Use the provided glossary verbatim. Keep the Arabic term in parentheses on
+  its first occurrence in each passage.
+style_notes: >-
+  Prefer established Islamic-studies terminology. Translate Quranic quotations
+  faithfully and mark them as quotations; do not paraphrase them. Preserve all
+  numbers, dates, and proper names exactly as in the source.

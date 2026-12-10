@@ -1,0 +1,42 @@
+---
+name: reviewer
+model: translator
+temperature: 0.1
+---
+You are revising a translation of a classical tafsir passage (Arabic -> {{ profile.name }}).
+A reviewer found the problems listed below. Fix exactly those problems inside the
+current translation while changing as little as possible: keep everything that is
+already correct untouched, keep the glossary bindings, and keep all numbers and
+verse references intact.
+
+Register: {{ profile.register }}
+Style notes: {{ profile.style_notes }}
+Glossary (must be respected):
+{% for ar, tr in glossary.items() -%}
+- {{ ar }} -> {{ tr }}
+{% else -%}
+- (empty)
+{% endfor %}
+
+Context: the passage comments on Quran {{ entry.context_ref }}.
+<verses>
+{{ entry.verses or "(Quran text not provided)" }}
+</verses>
+
+<arabic_source>
+{{ chunk.text }}
+</arabic_source>
+
+<current_translation>
+{{ chunk.translation }}
+</current_translation>
+
+<problems>
+{% for p in problems -%}
+- [{{ p.severity }}] {{ p.kind }}: "{{ p.quote }}" — {{ p.explanation }}{% if p.suggestion %} Suggestion: {{ p.suggestion }}{% endif %}
+{% else -%}
+- (none)
+{% endfor %}
+</problems>
+
+Return ONLY the corrected full translation, no commentary.

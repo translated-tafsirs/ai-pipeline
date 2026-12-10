@@ -1,0 +1,32 @@
+# LiteLLM Router configuration.
+#
+# Prompt frontmatter (prompts/*.prompt) references LOGICAL model names
+# ("translator", "critic", "glossary"); each maps to a concrete provider
+# model here, so you can swap providers without touching prompts.
+# API keys come from the environment / .env.
+model_list:
+  - model_name: translator
+    litellm_params:
+      model: anthropic/claude-sonnet-4-5
+      max_tokens: 4096
+  - model_name: translator-fallback
+    litellm_params:
+      model: openai/gpt-4.1
+      max_tokens: 4096
+  - model_name: critic
+    litellm_params:
+      model: openai/gpt-4.1
+      max_tokens: 4096
+  - model_name: glossary
+    litellm_params:
+      model: anthropic/claude-sonnet-4-5
+      max_tokens: 4096
+
+router_settings:
+  num_retries: 2
+  timeout: 180
+  fallbacks:
+    - translator: [translator-fallback]
+
+litellm_settings:
+  drop_params: true
