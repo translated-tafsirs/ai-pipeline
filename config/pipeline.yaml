@@ -5,7 +5,7 @@ loader:
   tafsir_path: data/sample_tafsir.json
   # Optional QUL Quran script JSON; attaches Arabic verse text to each Ayah so
   # every prompt shows the verses a tafsir passage is commenting on.
-  script_path: data/imlaei-script-ayah-by-ayah.json.
+  script_path: data/imlaei-script-ayah-by-ayah.json
   # Defaults to the file stem when null.
   source_name: null
   # Debug: first N passages only (null = all). CLI --limit overrides.
