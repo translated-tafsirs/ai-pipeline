@@ -1,7 +1,7 @@
 import json
 import os
 from tempfile import NamedTemporaryFile
-
+from .languages import normalize_language
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -55,7 +55,7 @@ def import_translation(
     translation = Translation(
         id=data["id"],
         segment_id=data["segment_id"],
-        language=data["language"],
+        language=normalize_language(data["language"]),
         source_arabic=data["source_arabic"],
     )
 
