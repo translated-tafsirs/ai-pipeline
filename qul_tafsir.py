@@ -19,6 +19,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator, overload
+from markdownify import markdownify as md
 
 _AYAH_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _WORD_KEY_RE = re.compile(r"^(\d+):(\d+):(\d+)$")
@@ -63,6 +64,8 @@ class TafsirEntry:
     def is_range(self) -> bool:
         return len(self.ayah_keys) > 1
 
+    def to_markdown(self, *args, **kwargs):
+        return md(self.text, *args, **kwargs)
 
 @dataclass
 class Ayah:

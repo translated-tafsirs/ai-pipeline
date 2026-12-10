@@ -3,7 +3,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from qul_tafsir import load_qul_quran_script
-from simpler_pipeline import ExtractTerms
+from simpler_pipeline import ExtractTermsNode
 
 
 def generate_collection():
@@ -16,7 +16,13 @@ def generate_collection():
 load_dotenv()
 entry = generate_collection()[1:1].get_tafsir('ibn-kathir')
 
-print(ExtractTerms().run({
+
+shared = {
     'entry': entry,
     "term_model": "knowledgator/gliner-multitask-large-v0.5"
-}))
+}
+
+
+ExtractTermsNode().run(shared)
+
+print(shared['terms'])

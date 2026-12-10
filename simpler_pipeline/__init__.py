@@ -1,3 +1,3 @@
-from .term_extractor import ExtractTerms
+from .term_extractor import ExtractTermsNode
 
-__all__ = ["ExtractTerms"]
+__all__ = ["ExtractTermsNode"]
