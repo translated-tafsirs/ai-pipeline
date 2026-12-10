@@ -1,54 +1,36 @@
 from copy import deepcopy
 from difflib import SequenceMatcher
+
 from .tokenizer import tokenize
-from .models import Translation, TranslationRevision, Review, VerificationStatus
+from .contracts import TranslationInput, require_text
+from .errors import InvalidInput, NotFound, Conflict
+
+from .models import (
+    Translation,
+    TranslationRevision,
+    Review,
+    VerificationStatus
+)
 
 def register_translation(
     qa_report: dict,
     language: str | None = None
 ) -> Translation:
 
-    report_language = qa_report.get("language")
-
-    if report_language and language:
-        if report_language != language:
-            raise ValueError("Language mismatch.")
-
-    target_language = report_language or language
-
-    if "translation" in qa_report:
-
-        if not target_language:
-            raise ValueError("Translation language is required.")
-
-        text = qa_report["translation"]
-
-    elif "english" in qa_report:
-
-        target_language = target_language or "en"
-
-        if target_language != "en":
-            raise ValueError(
-                "English QA reports must use language 'en'."
-            )
-
-        text = qa_report["english"]
-
-    else:
-        raise ValueError("Translation text is missing.")
-
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError("Translation cannot be empty.")
+    data = TranslationInput.from_report(
+        qa_report,
+        language
+    )
 
     translation = Translation(
-        segment_id=qa_report["segment_id"],
-        language=target_language,
-        source_arabic=qa_report["source_arabic"]
+        segment_id=data.segment_id,
+        language=data.language,
+        source_arabic=data.source_arabic
     )
 
     initial_revision = TranslationRevision(
         version=1,
-        text=text,
+        text=data.text,
         author="translation_system",
         qa_report=deepcopy(qa_report)
     )
@@ -57,23 +39,24 @@ def register_translation(
 
     return translation
 
-    # register it into the qa layer through the following:
-    # from verification.verifier import register_translation
-    #
-    # translation = register_translation(report.to_dict())
-    # print(translation.segment_id)
-    # print(translation.revisions[0].status.value)
-
 def get_revision(
     translation: Translation,
     version: int
 ) -> TranslationRevision:
 
+    if type(version) is not int or version < 1:
+        raise InvalidInput(
+            "Version must be a positive integer."
+        )
+
     for revision in translation.revisions:
+
         if revision.version == version:
             return revision
 
-    raise ValueError(f"Revision {version} does not exist.")
+    raise NotFound(
+        f"Revision {version} does not exist."
+    )
 
 def _review_revision(
     translation: Translation,
@@ -83,28 +66,45 @@ def _review_revision(
     comment: str
 ) -> Review:
 
-    revision = get_revision(translation, version)
+    revision = get_revision(
+        translation,
+        version
+    )
 
     if revision.status != VerificationStatus.PENDING:
-        raise ValueError("Only pending revisions can be reviewed.")
+        raise Conflict(
+            "Only pending revisions can be reviewed."
+        )
 
     if decision not in (
         VerificationStatus.APPROVED,
         VerificationStatus.REJECTED
     ):
-        raise ValueError("Invalid review decision.")
+        raise InvalidInput(
+            "Invalid review decision."
+        )
 
-    if not reviewer.strip():
-        raise ValueError("Reviewer cannot be empty.")
+    reviewer = require_text(
+        reviewer,
+        "Reviewer"
+    ).strip()
 
-    if (
-        decision == VerificationStatus.APPROVED
-        and reviewer == revision.author
-    ):
-        raise ValueError("Authors cannot approve their own revisions.")
+    require_text(
+        comment,
+        "Review comment"
+    )
 
-    if not comment.strip():
-        raise ValueError("A review comment is required.")
+    if decision == VerificationStatus.APPROVED:
+
+        if version != translation.revisions[-1].version:
+            raise Conflict(
+                "Only the latest revision can be approved."
+            )
+
+        if reviewer == revision.author.strip():
+            raise Conflict(
+                "Authors cannot approve their own revisions."
+            )
 
     review = Review(
         reviewer=reviewer,
@@ -117,20 +117,57 @@ def _review_revision(
 
     return review
 
-def approve_revision(
+def amend_revision(
     translation: Translation,
-    version: int,
-    reviewer: str,
-    comment: str
-) -> Review:
+    base_version: int,
+    new_text: str,
+    author: str,
+    reason: str
+) -> TranslationRevision:
 
-        return _review_revision(
-            translation=translation,
-            version=version,
-            reviewer=reviewer,
-            decision=VerificationStatus.APPROVED,
-            comment=comment
+    base_revision = get_revision(
+        translation,
+        base_version
+    )
+
+    latest_revision = translation.revisions[-1]
+
+    if base_version != latest_revision.version:
+        raise Conflict(
+            "Amendments must be based on the latest revision."
         )
+
+    require_text(
+        new_text,
+        "Translation"
+    )
+
+    author = require_text(
+        author,
+        "Author"
+    ).strip()
+
+    require_text(
+        reason,
+        "Amendment reason"
+    )
+
+    if new_text.strip() == base_revision.text.strip():
+        raise Conflict(
+            "No changes have been made."
+        )
+
+    new_revision = TranslationRevision(
+        version=latest_revision.version + 1,
+        text=new_text,
+        author=author,
+        amendment_reason=reason,
+        qa_report=None
+    )
+
+    translation.revisions.append(new_revision)
+
+    return new_revision
 
 def reject_revision(
     translation: Translation,
