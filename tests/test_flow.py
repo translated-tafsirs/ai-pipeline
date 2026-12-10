@@ -1,84 +1,102 @@
-"""End-to-end tests on the sample QUL data with the echo LLM (fully offline).
+"""End-to-end: the whole graph on the sample data, fully offline.
 
-1. Happy path: loader -> chunker -> extractors (degraded) -> echo translation
-   -> aggregator ('done') -> exporter; export must round-trip through the QUL
-   loader with identical grouped ranges.
-2. Review loop: a translator stub that damages a number must push the flow
-   through the Aggregator <-> Reviewer cycle until the iteration cap, then
-   still export with the unresolved problems recorded.
+Two scenarios:
+1. dry-run echo LLM — happy path, loop exits immediately (clean critique).
+2. scripted LLM — critic finds a problem once; the loop must cycle
+   (fix -> recheck) before exporting.
 """
+
+from __future__ import annotations
 
 import asyncio
 import json
 from pathlib import Path
 
-from tafsir_flow.flow import build_flow
-from tafsir_flow.nodes.translator import TranslatorNode
+from tafsir_flow.flow import run_pipeline
+from tafsir_flow.schemas import Critique, ProblemDraft
+from tafsir_flow.services.llm import LLMService
+from tafsir_flow.store import Store
 
 
-def run(settings, echo_llm, prompts, chunker, english_profile) -> dict:
-    shared = {
-        "profile": english_profile,
-        "profile_code": "en",
-        "iter": 0,
-        "echo": True,
-    }
-    flow = build_flow(settings, llm=echo_llm, prompts=prompts, chunker=chunker)
-    asyncio.run(flow.run_async(shared))
-    return shared
+def test_end_to_end_dry_run(settings, echo_llm, prompts, profile):
+    shared = asyncio.run(run_pipeline(settings, echo_llm, prompts, profile))
+
+    # loader
+    assert shared[Store.PASSAGES], "sample tafsir must yield passages"
+    assert shared[Store.SOURCE_NAME]
+
+    # chunker: chunks exist and know their verse context
+    chunks = shared[Store.CHUNKS]
+    assert chunks and all(c.context_ref for c in chunks)
+
+    # echo translator: translation is the source text itself
+    assert all(c.translation.strip() for c in chunks)
+
+    # degraded GLiNER2 -> empty terms -> empty glossary (no crash)
+    assert shared[Store.GLOSSARY] == {}
+
+    # echo critic: clean -> no review rounds
+    assert shared[Store.ITER] == 0
+    assert shared[Store.LAST_PROBLEMS] == []
+
+    # numbers: echo copies the source, so the multiset check must be clean
+    assert shared[Store.PROBLEMS][Store.NUMBERS] == []
+
+    # exporter: QUL round trip — every ayah of every passage is covered by
+    # a record with translated text (grouped entries repeat per covered ayah)
+    report = shared[Store.RUN_REPORT]
+    out_file = Path(report["output_file"])
+    assert out_file.exists()
+    exported = json.loads(out_file.read_text(encoding="utf-8"))
+    assert exported, "export must not be empty"
+    exported_ayahs: set[str] = set()
+    for key, record in exported.items():
+        # records are {"ayah_keys": [...], "text": ...} or a plain string
+        if isinstance(record, str):
+            assert record.strip()
+            exported_ayahs.add(key)
+        else:
+            assert record["text"].strip()
+            exported_ayahs.update(record["ayah_keys"])
+    all_ayahs = {k for p in shared[Store.PASSAGES] for k in p.ayah_keys}
+    assert exported_ayahs == all_ayahs
+    assert report["llm_echo"] is True and report["extraction_degraded"] is True
+    assert (settings.output.dir / "run_report.json").exists()
 
 
-def test_happy_path_end_to_end_and_qul_roundtrip(
-    settings, echo_llm, prompts, chunker, english_profile, qul
-):
-    shared = run(settings, echo_llm, prompts, chunker, english_profile)
+class OnceCriticalLLM(LLMService):
+    """Echo LLM whose critic reports one problem, then goes silent."""
 
-    # passages == unique tafsir entries; chunks cover every passage
-    assert len(shared["passages"]) == 5
-    assert len(shared["chunks"]) == 5
-    assert all(chunk.translation for chunk in shared["chunks"])
+    def __init__(self) -> None:
+        super().__init__(echo=True)
+        self.critique_calls = 0
 
-    # echo copy-through: translation text equals source text
-    assert shared["chunks"][0].translation == shared["chunks"][0].text
-
-    # export written and QUL-compatible
-    tafsir_path = Path(shared["outputs"]["tafsir_json"])
-    report_path = Path(shared["outputs"]["run_report"])
-    assert tafsir_path.exists() and report_path.exists()
-
-    out = qul.load_qul_tafsir(tafsir_path)
-    src = qul.load_qul_tafsir(settings.loader.tafsir_path)
-    out_entries = out.unique_tafsir_entries(settings.output.translated_source_name)
-    src_entries = src.unique_tafsir_entries("sample_tafsir")
-    assert [e.range for e in out_entries] == [e.range for e in src_entries]
-    assert [e.group_key for e in out_entries] == [e.group_key for e in src_entries]
-    # grouped passage translated once, text carried over (echo mode)
-    assert out_entries[0].text == src_entries[0].text
-
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["echo_mode"] is True
-    assert report["unresolved_problems"] == []
-    assert report["iterations"] == 0
+    async def structured(self, spec, prompt, response_model):
+        if response_model is Critique:
+            self.critique_calls += 1
+            if self.critique_calls == 1:
+                return Critique(
+                    problems=[
+                        ProblemDraft(
+                            kind="style", severity="minor",
+                            quote="x", explanation="polish this",
+                        )
+                    ]
+                )
+            return Critique()
+        return await super().structured(spec, prompt, response_model)
 
 
-def test_review_loop_cycles_then_terminates(
-    settings, echo_llm, prompts, chunker, english_profile, monkeypatch
-):
-    async def damaged_translation(self, item):
-        # simulate a translation that changed 114 -> 113
-        return item["chunk"]["text"].replace("١١٤", "١١٣", 1)
+def test_review_loop_cycles_until_clean(settings, prompts, profile):
+    llm = OnceCriticalLLM()
+    shared = asyncio.run(run_pipeline(settings, llm, prompts, profile))
 
-    monkeypatch.setattr(TranslatorNode, "exec_async", damaged_translation)
-    shared = run(settings, echo_llm, prompts, chunker, english_profile)
-
-    # loop ran until the cap (translator keeps re-damaging, echo reviewer can't fix)
-    assert shared["iter"] == settings.review.max_iterations
-    problems = shared["last_problems"]
-    assert problems, "number mismatch must be aggregated as a problem"
-    assert any(p.kind in ("number", "reference") for p in problems)
-    assert any("114" in p.quote for p in problems)
-
-    # flow still terminated and exported, with unresolved problems recorded
-    report = json.loads(Path(shared["outputs"]["run_report"]).read_text(encoding="utf-8"))
-    assert report["iterations"] == settings.review.max_iterations
-    assert report["unresolved_problems"]
+    # one fix round: the critic runs once per chunk per critique round
+    # (first round flags a problem, the recheck after review is clean)
+    n_chunks = len(shared[Store.CHUNKS])
+    assert llm.critique_calls == 2 * n_chunks
+    assert shared[Store.ITER] == 1
+    assert shared[Store.LAST_PROBLEMS] == []
+    assert shared[Store.RUN_REPORT]["review_rounds"] == 1
+    # echo reviewer keeps the translation unchanged but the loop must have run
+    assert shared[Store.RUN_REPORT]["output_file"]

@@ -1,5 +1,5 @@
 ---
-name: glossary
+name: term_translator
 model: glossary
 temperature: 0.0
 response_model: Glossary

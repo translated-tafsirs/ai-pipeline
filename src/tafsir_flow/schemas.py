@@ -1,18 +1,25 @@
 """Pydantic schemas shared by prompts, nodes, and the LLM structured-output layer.
 
-`Glossary` / `Critique` / `TafsirTranslation` are the instructor response models
-referenced from .prompt frontmatter. `Problem` is the internal, chunk-stamped
-record used by the aggregator and reviewer.
+Three families of models live here:
+
+1. **LLM response models** (``Glossary`` / ``Critique`` / ``TafsirTranslation``)
+   are referenced from .prompt frontmatter (``response_model: Critique``) and
+   enforced by instructor — the LLM literally cannot return the wrong shape.
+2. **Pipeline documents** (``Passage`` / ``Chunk`` / ``TermCandidates``) are the
+   data that flows through the shared store.
+3. ``Problem`` extends the critic's draft with the chunk it belongs to, which
+   is what the aggregator merges and the reviewer consumes.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 # ---------------------------------------------------------------- LLM schemas
+
 
 class TermPair(BaseModel):
     arabic: str
@@ -60,7 +67,8 @@ class Problem(ProblemDraft):
         return (self.chunk_id, self.kind, self.quote.strip(), self.explanation.strip())
 
 
-# ------------------------------------------------------------ store documents
+# ---------------------------------------------------------------- store documents
+
 
 @dataclass
 class Passage:
@@ -80,6 +88,7 @@ class Passage:
         return f"{self.ayah_keys[0]}-{self.ayah_keys[-1]}"
 
     def as_prompt_dict(self) -> dict:
+        """Only the fields prompts need (keeps templates decoupled from QUL)."""
         return {"context_ref": self.context_ref, "verses": self.verses}
 
 
@@ -99,6 +108,26 @@ class Chunk:
         return {"text": self.text, "translation": self.translation}
 
 
+@dataclass
+class TermCandidate:
+    """One extracted term with how often it occurred."""
+
+    term: str
+    count: int
+
+
+@dataclass
+class TermCandidates:
+    """Extracted terms for one passage/context — what the glossary prompt sees.
+
+    Passed to templates as ``terms``; Jinja resolves ``terms.context_ref`` and
+    ``terms.candidates`` as attributes.
+    """
+
+    context_ref: str
+    candidates: list[TermCandidate] = field(default_factory=list)
+
+
 # .prompt frontmatter -> response_model classes (instructor structured output)
 RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     "Glossary": Glossary,
@@ -108,6 +137,7 @@ RESPONSE_MODELS: dict[str, type[BaseModel]] = {
 
 
 def response_model(name: str | None) -> type[BaseModel] | None:
+    """Resolve frontmatter's ``response_model:`` name to the pydantic class."""
     if name is None:
         return None
     try:

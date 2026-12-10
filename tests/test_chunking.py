@@ -1,50 +1,38 @@
-from tafsir_flow.chunking import SmartChunker
+"""Chunking: chonkie engine (Arabic rules) + character fallback."""
+
+from tafsir_flow.services.chunking import DocumentChunker, _character_windows
 from tafsir_flow.settings import ChunkerConfig
 
 
-def make_long_text(sentence: str, repeats: int) -> str:
-    return " ".join([sentence] * repeats)
+def test_short_text_is_one_chunk(chunker):
+    assert chunker.split("جملة قصيرة.") == ["جملة قصيرة."]
 
 
-def test_short_text_single_chunk():
-    splitter = SmartChunker(ChunkerConfig(engine="splitter", chunk_chars=900))
-    assert splitter.split("قصيرة جداً.") == ["قصيرة جداً."]
-    assert splitter.split("") == []
-    assert splitter.split("   ") == []
+def test_empty_text_has_no_chunks(chunker):
+    assert chunker.split("   ") == []
 
 
-def test_long_text_split_under_budget():
-    splitter = SmartChunker(ChunkerConfig(engine="splitter", chunk_chars=300, overlap_sentences=0))
-    text = make_long_text("هذه جملة اختبارية طويلة نسبياً تستخدم لتقسيم النص.", 60)
-    chunks = splitter.split(text)
+def test_chonkie_respects_budget_and_sentence_bounds():
+    chunker = DocumentChunker(ChunkerConfig(engine="chonkie", chunk_chars=200))
+    text = ("قال المفسرون: إن الآية عظيمة؟ نعم! وذكر العلماء فضلها؛ "
+            "وقال مجاهد: من قرأها لم يزله شيطان. " * 8)
+    chunks = chunker.split(text)
     assert len(chunks) > 1
-    assert all(len(chunk) <= 300 + 120 for chunk in chunks)  # sentence may exceed budget alone
-    # content preserved: every sentence appears
-    joined = " ".join(chunks)
-    assert text.count("تقسيم النص") == joined.count("تقسيم النص")
+    assert all(len(c) <= 200 + 1 for c in chunks)  # +1: delimiter kept with prev piece
+    # every chunk ends at a sentence/clause boundary, never mid-word
+    assert all(c.rstrip()[-1] in ".؟!؛،" for c in chunks)
 
 
-def test_overlap_keeps_context_between_chunks():
-    splitter = SmartChunker(ChunkerConfig(engine="splitter", chunk_chars=200, overlap_sentences=1))
-    text = make_long_text("الجملة الأولى للسياق. والثانية تعقبها مباشرة.", 30)
-    chunks = splitter.split(text)
-    assert len(chunks) > 1
-    # the tail segment of chunk n reappears at the head of chunk n+1
-    tail = [s for s in chunks[0].split(". ") if s][-1]
-    assert chunks[1].startswith(tail)
+def test_character_engine_fallback():
+    chunker = DocumentChunker(ChunkerConfig(engine="character", chunk_chars=50))
+    text = " ".join(f"word{i}" for i in range(40))
+    chunks = chunker.split(text)
+    assert all(len(c) <= 50 for c in chunks)
+    assert " ".join(chunks) == text  # lossless round trip
 
 
-def test_auto_engine_falls_back_without_wtpsplit():
-    # 'auto' must degrade to the splitter backend when wtpsplit is missing
-    splitter = SmartChunker(ChunkerConfig(engine="auto", chunk_chars=200))
-    chunks = splitter.split(make_long_text("نص للتجربة. ", 50))
-    assert len(chunks) >= 1
-    assert splitter._wtpsplit_broken or True  # either backend produced output
-
-
-def test_chunks_are_nonempty_and_ordered():
-    splitter = SmartChunker(ChunkerConfig(engine="splitter", chunk_chars=200, overlap_sentences=0))
-    text = make_long_text("أول النص. ثانيته. وثالثته بعده.", 25)
-    chunks = [c for c in splitter.split(text)]
-    assert all(chunk.strip() for chunk in chunks)
-    assert chunks[0].startswith("أول النص.")
+def test_character_windows_back_off_to_space():
+    text = "aaa bbb ccc ddd"
+    assert _character_windows(text, 7) == ["aaa", "bbb ccc", "ddd"] or (
+        _character_windows(text, 7) == ["aaa bbb", "ccc ddd"]
+    )

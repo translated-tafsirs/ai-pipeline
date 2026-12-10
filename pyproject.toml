@@ -4,19 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tafsir-flow"
-version = "0.1.0"
-description = "Pocket Flow pipeline for tafsir translation: QUL-native input, glossary-first GLiNER term extraction, LLM translation, critique, and review."
+version = "0.2.0"
+description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Chonkie chunking, GLiNER2 glossary-first term extraction, LLM translation, critique, and review."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "pocketflow-framework>=0.0.1",
     "pydantic>=2.7",
-    "pydantic-settings>=2.2",
     "jinja2>=3.1",
     "pyyaml>=6.0",
     "loguru>=0.7",
-    "markdownify>=0.13",
-    "semantic-text-splitter>=0.20",
+    "chonkie>=1.7",
     "python-dotenv>=1.0",
     "litellm>=1.60",
     "instructor>=1.16",
@@ -24,11 +22,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# GLiNER zero-shot term extraction (pulls torch + transformers)
-ner = ["gliner>=0.2"]
-# Neural multilingual sentence/paragraph segmentation, SaT models (pulls torch)
-chunker = ["wtpsplit>=2.0"]
-dev = ["pytest>=8", "ruff>=0.5"]
+# GLiNER2 zero-shot term extraction (pulls transformers + torch)
+ner = ["gliner2>=2.2"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [project.scripts]
 tafsir-flow = "tafsir_flow.cli:main"
@@ -38,6 +34,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100

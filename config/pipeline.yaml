@@ -8,34 +8,38 @@ loader:
   script_path: data/imlaei-script-ayah-by-ayah.json.
   # Defaults to the file stem when null.
   source_name: null
+  # Debug: first N passages only (null = all). CLI --limit overrides.
+  limit: null
+
+hygiene:
+  # Strip embedded HTML from entries before chunking (LLM translates prose).
+  strip_html: true
 
 chunker:
-  # auto = wtpsplit (SaT) if installed, else semantic-text-splitter fallback
-  engine: auto            # auto | wtpsplit | splitter
-  wtpsplit_model: sat-3l
-  chunk_chars: 900        # packing budget for one chunk (chars)
-  overlap_sentences: 1    # sentences of overlap between packed chunks
+  # "chonkie" = RecursiveChunker with Arabic-aware sentence rules;
+  # "character" = dependency-free fixed windows (fallback).
+  engine: chonkie
+  chunk_chars: 900      # max characters per chunk
+  min_chars: 24         # chonkie: drop-at pieces smaller than this
 
-gliner:
-  # When the gliner/wtpsplit extras are not installed the pipeline runs in
-  # degraded mode (no term extraction) instead of crashing.
-  source_model: NAMAA-Space/gliner_arabic-v2.1
-  target_model: knowledgator/gliner-x-base-v0.5
-  threshold: 0.4
-  max_chars_per_pass: 1200   # GLiNER encoder window packing (~512 tokens)
-
-terms:
-  max_terms: 60              # glossary size cap per run
+extraction:
+  # ONE GLiNER2 checkpoint serves both sides by default:
+  #   source side (Arabic) before translation,
+  #   target side (translation) for the terminology coverage check.
+  # Requires the ML stack: pip install "tafsir-flow[ner]"
+  # Without it the run continues glossary-less (degraded mode).
+  model: fastino/gliner2.5-multi-v1
+  target_model: null    # optional per-side override
+  threshold: 0.4        # span confidence floor
+  max_terms: 60         # glossary size cap per run
 
 review:
-  max_iterations: 3          # Aggregator <-> Reviewer loop cap
+  max_iterations: 3     # Aggregator <-> Reviewer loop cap
 
 llm:
   config_path: config/llm.yaml
-  cache: false               # disk-cache completions for cheap repeat runs
-  cache_dir: .llm_cache
 
 output:
-  dir: .
-  # New QUL source name written by the exporter (grouped JSON, same ranges).
+  dir: output
+  # QUL source name of the translation in the exported grouped JSON.
   translated_source_name: sample_tafsir_en

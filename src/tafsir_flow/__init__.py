@@ -1,31 +1,27 @@
-"""tafsir-flow: a Pocket Flow pipeline for translating tafsir from Arabic.
+"""tafsir-flow: a glossary-first tafsir translation pipeline.
 
-Public entry points:
-    TafsirFlowSettings.load(...)  -- pipeline configuration
-    build_flow(...)               -- wire the node graph
-    run_pipeline(...)             -- convenience: settings -> flow -> shared store
+Built on Pocket Flow. One linear pass with a single review cycle::
+
+    load -> chunk -> extract terms -> glossary -> snapshot numbers
+         -> translate -> critique -> extract target terms
+         -> terminology check -> number check
+         -> aggregate --fix--> review --recheck--> critique  (loop)
+                    --done--> export
+
+Read ``flow.py`` for the graph, ``store.py`` for the data contract,
+``services/`` for the LLM/chunking/extraction services, ``nodes/`` for
+the steps themselves. ``README.md`` explains the whole design.
 """
 
-from tafsir_flow.flow import build_flow
-from tafsir_flow.schemas import Chunk, Passage
-from tafsir_flow.settings import TafsirFlowSettings
+from tafsir_flow.flow import build_flow, run_pipeline
+from tafsir_flow.settings import TafsirFlowSettings, load_profile
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
-    "build_flow",
-    "run_pipeline",
-    "Chunk",
-    "Passage",
     "TafsirFlowSettings",
+    "build_flow",
+    "load_profile",
+    "run_pipeline",
+    "__version__",
 ]
-
-
-def run_pipeline(settings, llm, prompts, chunker, profile, shared=None):
-    """Build the flow and run it synchronously (works from scripts/notebooks)."""
-    import asyncio
-
-    flow = build_flow(settings, llm=llm, prompts=prompts, chunker=chunker)
-    shared = shared if shared is not None else {"profile": profile, "iter": 0}
-    asyncio.run(flow.run_async(shared))
-    return shared

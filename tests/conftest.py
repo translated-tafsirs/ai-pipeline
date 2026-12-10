@@ -1,5 +1,5 @@
-"""Shared fixtures. Tests run fully offline: echo LLM, splitter chunker
-(no wtpsplit/torch required), tmp output dirs."""
+"""Shared fixtures. Tests run fully offline: echo LLM, chonkie chunker
+(or deterministic character fallback), GLiNER2 in degraded mode."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from tafsir_flow.chunking import SmartChunker
-from tafsir_flow.llm import LLMService
-from tafsir_flow.prompts import PromptLibrary
+from tafsir_flow.services.chunking import DocumentChunker
+from tafsir_flow.services.llm import LLMService
+from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.settings import ChunkerConfig, TafsirFlowSettings, load_profile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,11 +52,11 @@ def prompts() -> PromptLibrary:
 
 
 @pytest.fixture
-def chunker() -> SmartChunker:
-    # deterministic engine: no wtpsplit dependency in tests
-    return SmartChunker(ChunkerConfig(engine="splitter", chunk_chars=900, overlap_sentences=1))
+def profile() -> dict:
+    return load_profile(ROOT / "profiles", "en")
 
 
 @pytest.fixture
-def english_profile() -> dict:
-    return load_profile(ROOT / "profiles", "en")
+def chunker() -> DocumentChunker:
+    # the real engine (chonkie) is a plain dependency — no torch needed
+    return DocumentChunker(ChunkerConfig(engine="chonkie", chunk_chars=900, min_chars=24))

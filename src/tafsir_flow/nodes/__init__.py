@@ -1,25 +1,12 @@
-"""Pipeline nodes. Every node keeps state only in `shared` — PocketFlow copies
-node instances per hop, so instance attributes do not survive transitions."""
+"""Pipeline nodes.
 
-from tafsir_flow.nodes.aggregator import ProblemAggregatorNode
-from tafsir_flow.nodes.chunker_node import ChunkerNode
-from tafsir_flow.nodes.critic import CriticNode
-from tafsir_flow.nodes.exporter import ExporterNode
-from tafsir_flow.nodes.extractors import NumberExtractorNode, TermExtractorNode
-from tafsir_flow.nodes.loader import SourceLoaderNode
-from tafsir_flow.nodes.reviewer import ReviewerNode
-from tafsir_flow.nodes.term_translator import TermTranslatorNode
-from tafsir_flow.nodes.translator import TranslatorNode
+Every node is a thin adapter between Pocket Flow and the services:
 
-__all__ = [
-    "ChunkerNode",
-    "CriticNode",
-    "ExporterNode",
-    "NumberExtractorNode",
-    "ProblemAggregatorNode",
-    "ReviewerNode",
-    "SourceLoaderNode",
-    "TermExtractorNode",
-    "TermTranslatorNode",
-    "TranslatorNode",
-]
+* ``prep_async``  — read what you need from the shared store
+* ``exec_async``  — do the work (render prompt, call LLM, run CPU code)
+* ``post_async``  — write results back, return the next action string
+
+Each file's module docstring states the node's role, what it READS and
+WRITES (keys from store.py), which prompt it renders, and how it behaves
+in degraded mode. Start at flow.py to see how they connect.
+"""

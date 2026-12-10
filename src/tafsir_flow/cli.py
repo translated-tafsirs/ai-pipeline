@@ -1,99 +1,71 @@
-"""CLI entry point.
+"""Command-line entry point.
 
-    tafsir-flow run                          # uses config/pipeline.yaml defaults
-    tafsir-flow run --dry-run                # no API keys needed: echo LLM
-    tafsir-flow run --profile en --tafsir data/my_tafsir.json --script quran.json
+    tafsir-flow --dry-run                 # whole graph, offline, no keys
+    tafsir-flow --profile en              # real run (needs API keys in .env)
+    tafsir-flow --limit 3 --dry-run       # first 3 passages only (smoke test)
+
+Exit code is 0 even when problems remain (that is a *result*, not a
+failure); non-zero means the pipeline itself could not run.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import json
+import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
 from loguru import logger
 
-from tafsir_flow.chunking import SmartChunker
-from tafsir_flow.flow import build_flow
-from tafsir_flow.llm import LLMService
-from tafsir_flow.logging_setup import setup_logging
-from tafsir_flow.prompts import PromptLibrary
+from tafsir_flow.flow import run_pipeline
+from tafsir_flow.services.llm import LLMService
+from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.settings import TafsirFlowSettings, load_profile
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="tafsir-flow",
-        description="Pocket Flow pipeline for tafsir translation (QUL in, QUL out).",
+        description="Glossary-first tafsir translation pipeline (Pocket Flow).",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    run = sub.add_parser("run", help="Run the translation pipeline")
-    run.add_argument("--config", default="config/pipeline.yaml", help="pipeline.yaml path")
-    run.add_argument("--tafsir", help="override: QUL tafsir JSON path")
-    run.add_argument("--script", help="override: QUL Quran script JSON path")
-    run.add_argument("--source-name", help="override: tafsir source name (default: file stem)")
-    run.add_argument("--profile", default="en", help="language profile code (profiles/<code>.yaml)")
-    run.add_argument("--out-name", help="override: translated source name for export")
-    run.add_argument("--max-iter", type=int, help="override: review loop cap")
-    run.add_argument("--llm-config", help="override: LiteLLM config/llm.yaml path")
-    run.add_argument("--cache", action="store_true", help="disk-cache LLM completions")
-    run.add_argument("--dry-run", action="store_true", help="echo LLM stub: no API calls")
-    run.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument("--config", type=Path, default=Path("config/pipeline.yaml"))
+    parser.add_argument("--profile", default=None, help="profiles/<code>.yaml (default: from yaml)")
+    parser.add_argument("--dry-run", action="store_true", help="offline echo LLM, no API keys")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="translate only the first N passages")
+    parser.add_argument("--source-name", default=None, help="override the QUL tafsir source id")
+    parser.add_argument("--output", type=Path, default=None, help="override the output directory")
+    parser.add_argument("-v", "--verbose", action="store_true")
     return parser.parse_args(argv)
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    setup_logging(verbose=args.verbose)
-    load_dotenv()
+    logger.remove()
+    logger.add(sys.stderr, level="DEBUG" if args.verbose else "INFO")
 
     settings = TafsirFlowSettings.load(args.config)
-    if args.tafsir:
-        settings.loader.tafsir_path = Path(args.tafsir)
-    if args.script:
-        settings.loader.script_path = Path(args.script)
+    if args.limit is not None:
+        settings.loader.limit = args.limit
     if args.source_name:
         settings.loader.source_name = args.source_name
-    if args.out_name:
-        settings.output.translated_source_name = args.out_name
-    if args.max_iter:
-        settings.review.max_iterations = args.max_iter
-    if args.llm_config:
-        settings.llm.config_path = Path(args.llm_config)
-    if args.cache:
-        settings.llm.cache = True
+    if args.output:
+        settings.output.dir = args.output.resolve()
 
-    profile = load_profile(settings.profiles_dir, args.profile)
-    llm = LLMService(
-        config_path=settings.llm.config_path,
-        cache=settings.llm.cache,
-        cache_dir=settings.llm.cache_dir,
-        echo=args.dry_run,
-    )
-    prompts = PromptLibrary(settings.prompts_dir)
-    chunker = SmartChunker(settings.chunker)
+    profile_code = args.profile or "en"
+    profile = load_profile(settings.root / "profiles", profile_code)
 
-    shared = {
-        "profile": profile,
-        "profile_code": args.profile,
-        "iter": 0,
-        "echo": args.dry_run,
-    }
-    flow = build_flow(settings, llm=llm, prompts=prompts, chunker=chunker)
-    asyncio.run(flow.run_async(shared))
+    llm = LLMService.from_config(settings.llm.config_path, echo=args.dry_run)
+    prompts = PromptLibrary(settings.root / "prompts")
 
-    outputs = shared.get("outputs") or {}
-    for path in outputs.values():
-        logger.info("Output: {}", path)
-    logger.info(
-        "Run summary: {} passage(s), {} chunk(s), {} glossary term(s), {} iteration(s)",
-        len(shared.get("passages") or []),
-        len(shared.get("chunks") or []),
-        len(shared.get("glossary") or {}),
-        shared.get("iter", 0),
-    )
+    if args.dry_run:
+        logger.warning("Dry run: echo LLM — translator copies the source, critic finds nothing")
+
+    shared = asyncio.run(run_pipeline(settings, llm, prompts, profile))
+
+    report = shared.get("run_report", {})
+    print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0
 
 

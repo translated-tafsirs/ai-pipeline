@@ -1,67 +1,61 @@
-"""Critic: LLM finds concrete problems per chunk (structured Critique output)."""
+"""CriticNode: find concrete problems in each translated chunk.
+
+ROLE      One critique call per chunk. The critic must quote the exact
+          offending span; its problems are structured (kind/severity/
+          quote/explanation/suggestion), which is what makes the review
+          loop precise instead of "rewrite everything".
+READS     CHUNKS (text + current translation), GLOSSARY
+WRITES    PROBLEMS["critic"] (list[Problem], OVERWRITTEN each round)
+PROMPT    prompts/critic.prompt (response: Critique)
+DEGRADED  Echo mode returns an empty critique -> the loop ends after one
+          round with zero problems (by design; see README).
+"""
 
 from __future__ import annotations
 
-from loguru import logger
 from pocketflow import AsyncParallelBatchNode
 
-from tafsir_flow.prompts import PromptLibrary
-from tafsir_flow.schemas import Critique, Problem, response_model
-from tafsir_flow.settings import TafsirFlowSettings
+from tafsir_flow.schemas import Critique, Problem
+from tafsir_flow.services.llm import LLMService
+from tafsir_flow.services.prompts import PromptLibrary
+from tafsir_flow.store import Store
 
 
 class CriticNode(AsyncParallelBatchNode):
-    def __init__(self, settings: TafsirFlowSettings, llm, prompts: PromptLibrary):
-        super().__init__(max_retries=2, wait=3)
-        self.settings = settings
+    def __init__(self, llm: LLMService, prompts: PromptLibrary, profile: dict) -> None:
+        super().__init__()
         self.llm = llm
         self.prompts = prompts
+        self.profile = profile
 
-    async def prep_async(self, shared):
-        glossary = shared.get("glossary") or {}
-        profile = shared["profile"]
-        passages_by_id = {p.passage_id: p for p in shared["passages"]}
+    async def prep_async(self, shared: dict) -> list[dict]:
+        glossary = shared[Store.GLOSSARY]
         items = []
-        for chunk in shared["chunks"]:
-            if not chunk.translation:
-                continue  # nothing translated yet; nothing to critique
-            passage = passages_by_id[chunk.passage_id]
-            items.append(
-                {
-                    "chunk_id": chunk.chunk_id,
-                    "chunk": chunk.as_prompt_dict(),
-                    "entry": passage.as_prompt_dict(),
-                    "glossary": glossary,
-                    "profile": profile,
-                }
-            )
+        for chunk in shared[Store.CHUNKS]:
+            if chunk.translation.strip():
+                items.append(
+                    {
+                        "entry": {"context_ref": chunk.context_ref, "verses": chunk.verses},
+                        "chunk": chunk.as_prompt_dict(),
+                        "glossary": glossary,
+                        "chunk_id": chunk.chunk_id,
+                    }
+                )
         return items
 
-    async def exec_async(self, item):
-        if self.llm.echo:
-            return []  # clean critique in dry-run mode
-        rendered = self.prompts.render(
-            "critic",
-            profile=item["profile"],
-            glossary=item["glossary"],
-            entry=item["entry"],
-            chunk=item["chunk"],
+    async def exec_async(self, item: dict) -> list[Problem]:
+        prompt, spec = self.prompts.render(
+            "critic", profile=self.profile, glossary=item["glossary"],
+            entry=item["entry"], chunk=item["chunk"],
         )
-        spec = self.prompts.spec("critic")
-        model_cls = response_model(spec.response_model)
-        critique: Critique = await self.llm.structured(
-            spec.model,
-            [{"role": "user", "content": rendered}],
-            response_model=model_cls,
-            temperature=spec.temperature,
-        )
-        return [
-            Problem(chunk_id=item["chunk_id"], **problem.model_dump())
-            for problem in critique.problems
-        ]
+        critique = await self.llm.structured(spec, prompt, response_model=Critique)
+        return [Problem(chunk_id=item["chunk_id"], **draft.model_dump())
+                for draft in critique.problems]
 
-    async def post_async(self, shared, _items, exec_res):
-        problems = [problem for per_chunk in exec_res for problem in per_chunk]
-        shared.setdefault("problems", {})["critic"] = problems
-        logger.info("Critic found {} problem(s)", len(problems))
+    async def post_async(self, shared: dict, _, results) -> str:
+        # OVERWRITE, not extend: after a reviewer round this must reflect
+        # the CURRENT translations, not accumulate stale problems.
+        shared.setdefault(Store.PROBLEMS, {})[Store.CRITIC] = [
+            p for group in results for p in group
+        ]
         return "default"

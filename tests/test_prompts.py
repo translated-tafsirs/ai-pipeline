@@ -1,52 +1,59 @@
+"""All four prompts render with StrictUndefined — missing vars must fail."""
+
 import pytest
-from jinja2 import UndefinedError
+
+from tafsir_flow.schemas import TermCandidate, TermCandidates
 
 
-def test_all_prompts_parse_with_frontmatter(prompts):
-    for name in ("translator", "critic", "term_translator", "reviewer"):
-        assert name in prompts
-        spec = prompts.spec(name)
-        assert spec.model, f"{name} must declare a logical model"
-        assert spec.template is not None
+def glossary():
+    return {"موسى": "Moses", "الفرعون": "Pharaoh"}
 
 
-def test_translator_renders_profile_glossary_and_context(prompts, english_profile):
-    rendered = prompts.render(
-        "translator",
-        profile=english_profile,
-        glossary={"التوحيد": "Divine oneness (tawhid)"},
-        entry={"context_ref": "1:1-1:2", "verses": "1:1 — بِسْمِ ٱللَّهِ"},
-        chunk={"text": "سورة الفاتحة...", "translation": ""},
+def entry():
+    return {"context_ref": "2:255", "verses": "2:255: اللهُ لَا إِلَٰهَ إِلَّا هُوَ"}
+
+
+def chunk():
+    return {"text": "قال المفسرون عن آية الكرسي.", "translation": "The exegetes said..."}
+
+
+def test_translator_prompt_renders(prompts, profile):
+    text, spec = prompts.render(
+        "translator", profile=profile, glossary=glossary(), entry=entry(), chunk=chunk()
     )
-    assert "English" in rendered
-    assert "Divine oneness (tawhid)" in rendered
-    assert "peace and blessings be upon him" in rendered  # honorific policy
-    assert "1:1-1:2" in rendered
-    assert "سورة الفاتحة" in rendered
-    assert "{{" not in rendered and "{%" not in rendered
+    assert "Moses" in text and "2:255" in text and spec.model == "translator"
 
 
-def test_reviewer_renders_problems_list(prompts, english_profile):
-    rendered = prompts.render(
-        "reviewer",
-        profile=english_profile,
-        glossary={},
-        entry={"context_ref": "1:3", "verses": ""},
-        chunk={"text": "المصدر", "translation": "The translation"},
-        problems=[
-            {"severity": "major", "kind": "number", "quote": "114 -> 113",
-             "explanation": "dropped", "suggestion": "restore 114"}
-        ],
+def test_critic_prompt_renders(prompts, profile):
+    text, spec = prompts.render(
+        "critic", profile=profile, glossary=glossary(), entry=entry(), chunk=chunk()
     )
-    assert "114 -> 113" in rendered
-    assert "[major] number" in rendered
+    assert spec.response_model_name == "Critique"
+    assert "arabic_source" in text
 
 
-def test_strict_undefined_rejects_missing_vars(prompts, english_profile):
+def test_reviewer_prompt_renders_with_problems(prompts, profile):
+    problems = [
+        {
+            "severity": "major", "kind": "terminology",
+            "quote": "Firon", "explanation": "should be Pharaoh", "suggestion": "",
+        }
+    ]
+    text, spec = prompts.render(
+        "reviewer", profile=profile, glossary=glossary(), entry=entry(),
+        chunk=chunk(), problems=problems,
+    )
+    assert "[major] terminology" in text and spec.response_model_name is None
+
+
+def test_term_translator_prompt_renders(prompts, profile):
+    terms = TermCandidates(context_ref="2:255", candidates=[TermCandidate(term="موسى", count=2)])
+    text, spec = prompts.render("term_translator", profile=profile, terms=terms)
+    assert "موسى (2 occurrences)" in text and spec.response_model_name == "Glossary"
+
+
+def test_missing_variable_is_a_hard_error(prompts, profile):
+    from jinja2 import UndefinedError
+
     with pytest.raises(UndefinedError):
-        prompts.render("translator", profile=english_profile)  # glossary/entry/chunk missing
-
-
-def test_unknown_prompt_fails_loudly(prompts):
-    with pytest.raises(KeyError):
-        prompts.spec("does_not_exist")
+        prompts.render("translator", profile=profile)  # glossary/entry/chunk missing
