@@ -17,8 +17,8 @@ from __future__ import annotations
 from typing import Literal
 
 from loguru import logger
-from pocketflow import AsyncNode
 
+from pocketflow import AsyncNode
 from tafsir_flow.documents import build_passages
 from tafsir_flow.qul_tafsir import AyahCollection
 from tafsir_flow.settings import TafsirFlowSettings

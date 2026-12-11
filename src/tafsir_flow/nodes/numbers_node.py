@@ -14,7 +14,6 @@ RESUME    Skipped when every chunk id already has a snapshot (the source
 from __future__ import annotations
 
 from pocketflow import AsyncNode
-
 from tafsir_flow.numbers import NumberFacts
 from tafsir_flow.schemas import Chunk
 from tafsir_flow.store import Store

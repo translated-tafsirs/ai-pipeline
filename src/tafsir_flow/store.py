@@ -33,10 +33,17 @@ RUN_REPORT             exporter            dict (counts, iterations, flags)
    compare them against ITER to skip work that a resumed run already did) --
 PROBLEMS_ROUND         critic / checks     dict[bucket, int] — ITER when the
                                            bucket was last fully written
-TARGET_TERMS_ROUND     TermNode("target")  int — ITER when extraction ran
+TARGET_TERMS_ROUNDS    TermNode("target")  dict[chunk_id, int] — ITER when
+                                           that chunk's terms were extracted
 REVIEWER_ROUND         reviewer            int — ITER when the revision ran
 AGGREGATOR_ROUND       aggregator          int — ITER at decision time
 RESUMED                run_pipeline        bool — this run restored a checkpoint
+
+-- per-item write-ahead journal (NOT a store key: lives in
+   output/checkpoint/journal/<step>.jsonl, written by the expensive batch
+   nodes after EACH completed item, so a hard kill mid-node loses at most
+   one item; replayed into the store by checkpoint.replay_into, cleared
+   when the node's step completes — see checkpoint.py) --
 ============================================================================
 """
 
@@ -77,7 +84,7 @@ class Store:
 
     # -- checkpoint round markers (see table above) -------------------------
     PROBLEMS_ROUND = "problems_round"
-    TARGET_TERMS_ROUND = "target_terms_round"
+    TARGET_TERMS_ROUNDS = "target_terms_rounds"
     REVIEWER_ROUND = "reviewer_round"
     AGGREGATOR_ROUND = "aggregator_round"
     RESUMED = "resumed"

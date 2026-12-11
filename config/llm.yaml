@@ -7,19 +7,19 @@
 model_list:
   - model_name: translator
     litellm_params:
-      model: gemini/gemini-4-hydrogen
+      model: gemini/gemini-3.5-flash
       api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
 
   - model_name: translator-fallback
     litellm_params:
-      model: gemini/gemini-3.8-flash
+      model: gemini/gemini-3.5-flash
       api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
 
   - model_name: critic
     litellm_params:
-      model: gemini/gemini-4-hydrogen
+      model: gemini/gemini-3.5-flash
       api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
 

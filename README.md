@@ -60,36 +60,53 @@ Nodes never call each other; they exchange data through one dict (`shared`).
 (`context_ref`, `verses`) so every prompt is self-contained.
 
 A handful of keys exist only for checkpointing: the round markers
-(`problems_round`, `target_terms_round`, `reviewer_round`, `aggregator_round`)
+(`problems_round`, `target_terms_rounds`, `reviewer_round`, `aggregator_round`)
 and `resumed`. They are written in the same node `post` that writes the data
 they vouch for — a restored store can never pair a new round with old
-artifacts.
+artifacts. (`target_terms_rounds` is per chunk: extraction must match the
+current translation, so each chunk carries the round it was extracted at.)
 
 ## 3. Checkpoint / resume (`checkpoint.py`)
 
-The requirement: **if the project is interrupted, it can continue.** The
-design, in one paragraph per concern:
+The requirement: **if the project is interrupted, it can continue** — and it
+continues *per chunk*, not just per step. The design, one paragraph per concern:
 
-* **Save** — after *every* completed node step, `checkpoint_after` (wired
-  once in `flow.build_flow`) persists the whole store to
+* **Save (per step)** — after *every* completed node step, `checkpointed`
+  (wired once in `flow.build_flow`) persists the whole store to
   `output/checkpoint/checkpoint.json`, atomically (tmp file + `os.replace`):
   a kill mid-write can never corrupt the previous checkpoint.
-* **Resume** — on start, `run_pipeline` loads the checkpoint (when present)
-  and restores the store. Nodes then short-circuit in their `prep`: one-shot
-  steps check plain presence (`GLOSSARY in shared`); steps that run every
-  review round compare their round marker against `iter`.
-* **Safety** — the file carries a SHA-256 fingerprint of the resolved
+* **Save (per item)** — the expensive batch nodes (translator, critic,
+  reviewer, term extraction) ALSO append each completed item to a
+  write-ahead journal, `output/checkpoint/journal/<step>.jsonl`, the moment
+  it finishes (append + flush + fsync, serialized by a lock). A hard kill
+  mid-node — Ctrl-C, SIGKILL, closed laptop — loses at most ONE item, never
+  the batch. A torn trailing line (kill mid-append) is skipped with a
+  warning on replay.
+* **Resume** — on start, `run_pipeline` loads the checkpoint (when present),
+  replays the journals into the store (`checkpoint.replay_into`), and then
+  nodes short-circuit in their `prep`: one-shot steps check plain presence
+  (`GLOSSARY in shared`); steps that run every review round compare their
+  round marker against `iter`; journaled steps filter per chunk, so an
+  already-translated chunk is never sent to the LLM again. Journal entries
+  are round-tagged, so a replay can never resurrect a previous round's
+  artifacts.
+* **Safety** — the checkpoint carries a SHA-256 fingerprint of the resolved
   settings + language profile. If the configuration changed, resuming would
   silently mix old and new state, so `load()` raises and points at
-  `--fresh`. A corrupt file warns and starts fresh instead.
+  `--fresh`. A corrupt file warns and starts fresh instead. Run the CLI
+  with the SAME flags between attempts (`--limit`, `--profile`, `--output`
+  all change the fingerprint); `--fresh` discards everything,
+  `--no-checkpoint` disables saving entirely.
 * **Special case** — the vendored QUL `AyahCollection` is deliberately not
   serialized; on resume the loader re-reads it from disk (a plain JSON read)
   and re-attaches it. The QUL utility stays a black box.
-* **Honest granularity** — saves are per *node step*, not per LLM call: a
-  node killed mid-execution reruns that whole step (transient per-call
-  failures are already absorbed by the LLM retries). Per-item durability
-  would cost more clarity than it buys today; the resume semantics and this
-  trade-off are documented in `checkpoint.py`'s docstring.
+* **Honest granularity** — expensive steps are per-item (see above); the
+  cheap deterministic ones (load, chunk, glossary, number snapshot, checks,
+  aggregate, export) are per-step: they are pure code or a single LLM call,
+  so redoing one costs seconds. One detail is load-bearing and tested:
+  `StoreCodec.decode` rebuilds `chunks_by_id` FROM the `chunks` list so the
+  restored store shares one object per chunk — without that, a journal
+  replay would mutate one copy while nodes read the other.
 
 CLI flags: resuming is the DEFAULT. `--fresh` discards the checkpoint;
 `--no-checkpoint` disables saving entirely. The run report records
@@ -166,8 +183,8 @@ Point `loader.tafsir_path` at a real book (`tafsirs/tafsir-*.json`) for a
 production run. Outputs land in `output/`: `<translated_source_name>.json`
 (QUL grouped JSON, same ayah ranges, verse text carried over),
 `run_report.json` (counts, review rounds, problems, glossary size, degraded
-flags, `resumed`), and `checkpoint/` (delete it or pass `--fresh` to rerun
-from scratch).
+flags, `resumed`), and `checkpoint/` (`checkpoint.json` + the per-item
+`journal/` — delete the directory or pass `--fresh` to rerun from scratch).
 
 ## 6. Configuration
 
@@ -215,9 +232,10 @@ literally cannot return the wrong shape.
    checker enforces both simultaneously.
 3. **Word numbers are invisible** ("سبع آيات" vs "seven verses") — only
    digits and verse refs are checked.
-4. **Checkpoint granularity is per node step** — an interrupted node reruns
-   wholly on resume (see §3). Fine for crashes; a hard kill in the middle of
-   a very large translation batch still loses that batch.
+4. **Cheap steps resume per step** — the journaled expensive steps
+   (translate, critique, review, term extraction) resume per chunk; the
+   pure-code steps (load, chunk, glossary, checks, aggregate) still rerun
+   wholly if interrupted, which costs seconds, not money.
 5. **The recheck re-critiques every chunk**, not only the ones the reviewer
    touched — tripled critic cost per round on long tafsirs.
 6. **No concurrency cap or budget guard** — every chunk fires at once; add a
@@ -236,14 +254,15 @@ literally cannot return the wrong shape.
 
 ## 10. Changelog (highlights)
 
-* **0.4.0** — checkpoint/resume (per-node atomic saves, config fingerprint,
-  round-marker skips, `--fresh` / `--no-checkpoint`, `resumed` in the
-  report); GLiNER2.5 `AutoExtractor` + model-load lock; verified result
-  envelope handling (`{'entities': {...}}`); diacritic-merged term counting;
-  removed the dead legacy modules from the earlier prototype (they were not
-  imported by the live graph); Pocket Flow vendored (no external
-  `pocketflow-framework` dependency; `markdownify` dropped — it was
-  referenced only in comments).
+* **0.4.0** — checkpoint/resume: per-step atomic saves, per-item write-ahead
+  journal for every expensive step (fsynced appends, torn-line tolerant,
+  round-tagged replay), config fingerprint, round-marker skips,
+  `--fresh` / `--no-checkpoint`, `resumed` in the report; GLiNER2.5
+  `AutoExtractor` + model-load lock; verified result envelope handling
+  (`{'entities': {...}}`); diacritic-merged term counting; removed the dead
+  legacy modules from the earlier prototype (they were not imported by the
+  live graph); Pocket Flow vendored (no external `pocketflow-framework`
+  dependency; `markdownify` dropped — it was referenced only in comments).
 * **0.2.0** — full rewrite: services/nodes/graph layering, Chonkie
   chunking, GLiNER2 term extraction, glossary-first translation,
   deterministic checks, review loop, QUL round-trip export.

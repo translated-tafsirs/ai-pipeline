@@ -10,11 +10,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
-from pocketflow import AsyncNode
 
+from pocketflow import AsyncNode
 from tafsir_flow.checkpoint import (
+    STEP_CRITIC,
+    STEP_REVIEWER,
+    STEP_TERMS_SOURCE,
+    STEP_TRANSLATOR,
     CheckpointError,
     CheckpointService,
     StoreCodec,
@@ -23,6 +30,7 @@ from tafsir_flow.checkpoint import (
 from tafsir_flow.flow import run_pipeline
 from tafsir_flow.nodes.aggregate import AggregatorNode
 from tafsir_flow.nodes.critic import CriticNode
+from tafsir_flow.nodes.translate import TranslatorNode
 from tafsir_flow.numbers import NumberFacts
 from tafsir_flow.schemas import (
     Chunk,
@@ -35,6 +43,8 @@ from tafsir_flow.schemas import (
 from tafsir_flow.services.llm import LLMService
 from tafsir_flow.settings import ReviewConfig, TafsirFlowSettings
 from tafsir_flow.store import Store
+
+ROOT = Path(__file__).resolve().parents[1]
 
 # ---------------------------------------------------------------- fixtures
 
@@ -73,7 +83,7 @@ def _sample_shared() -> dict:
         Store.SOURCE_NUMBERS: {chunk.chunk_id: NumberFacts(verse_refs=["1:1"], digits=[7])},
         Store.PROBLEMS: {Store.CRITIC: [problem], Store.TERMINOLOGY: [], Store.NUMBERS: []},
         Store.PROBLEMS_ROUND: {Store.CRITIC: 1, Store.TERMINOLOGY: 1, Store.NUMBERS: 1},
-        Store.TARGET_TERMS_ROUND: 1,
+        Store.TARGET_TERMS_ROUNDS: {chunk.chunk_id: 1},
         Store.REVIEWER_ROUND: 1,
         Store.AGGREGATOR_ROUND: 0,
         Store.ITER: 1,
@@ -108,6 +118,20 @@ def test_codec_rebuilds_tuples_models_and_dataclasses():
     facts = restored[Store.SOURCE_NUMBERS][chunk_id]
     assert facts == NumberFacts(verse_refs=["1:1"], digits=[7])
     assert restored[Store.CHUNKS_BY_ID][chunk_id] == shared[Store.CHUNKS_BY_ID][chunk_id]
+
+
+def test_decode_restores_chunk_identity_across_keys():
+    """CHUNKS and CHUNKS_BY_ID must be the same objects after a restore —
+    otherwise a per-item journal replay (which mutates chunks_by_id) is
+    invisible to nodes iterating the chunks list. This exact divergence
+    made replayed translations vanish once."""
+    shared = _sample_shared()
+    restored = StoreCodec().decode(StoreCodec().encode(shared))
+    chunk = restored[Store.CHUNKS][0]
+    assert restored[Store.CHUNKS_BY_ID][chunk.chunk_id] is chunk
+    # a replay-style mutation is visible through BOTH keys
+    chunk.translation = "replayed"
+    assert restored[Store.CHUNKS_BY_ID][chunk.chunk_id].translation == "replayed"
 
 
 def test_codec_rejects_unknown_keys():
@@ -369,3 +393,169 @@ def test_disabled_checkpoint_never_loads(settings, prompts, profile):
     shared = _run(settings, prompts, profile, llm)
     assert llm.translate_calls > 0, "disabled checkpointing means a full run"
     assert shared[Store.RUN_REPORT]["resumed"] is False
+
+
+# ------------------------------------------------------------ per-item journal
+
+
+def test_save_item_and_load_journal_roundtrip(settings, profile):
+    svc = CheckpointService(settings, profile)
+    svc.save_item(STEP_TRANSLATOR, "c0", {"translation": "first"})
+    svc.save_item(STEP_TRANSLATOR, "c1", {"translation": "second"})
+    entries = svc.load_journal(STEP_TRANSLATOR)
+    assert entries == [
+        {"key": "c0", "translation": "first"},
+        {"key": "c1", "translation": "second"},
+    ]
+    svc.clear_journal(STEP_TRANSLATOR)
+    assert svc.load_journal(STEP_TRANSLATOR) == []
+
+
+def test_journal_tolerates_torn_trailing_line(settings, profile):
+    svc = CheckpointService(settings, profile)
+    svc.save_item(STEP_TRANSLATOR, "c0", {"translation": "ok"})
+    svc.save_item(STEP_TRANSLATOR, "c1", {"translation": "ok too"})
+    # simulate a kill mid-append: an unterminated line after the good ones
+    with open(svc._journal_path(STEP_TRANSLATOR), "a", encoding="utf-8") as journal:
+        journal.write('{"key": "c2", "translatio')
+    entries = svc.load_journal(STEP_TRANSLATOR)
+    assert [e["key"] for e in entries] == ["c0", "c1"], "torn line must be skipped"
+
+
+def test_replay_into_merges_every_step(settings, profile):
+    svc = CheckpointService(settings, profile)
+    shared = _sample_shared()
+    chunk_id = shared[Store.CHUNKS][0].chunk_id
+    by_id = shared[Store.CHUNKS_BY_ID]
+    # a fresh store: translations not yet present, round 0 in progress
+    by_id[chunk_id].translation = ""
+    shared[Store.ITER] = 0
+    shared[Store.PROBLEMS] = {}
+    shared[Store.SOURCE_TERMS] = {}
+    shared[Store.TARGET_TERMS] = {}
+    shared[Store.TARGET_TERMS_ROUNDS] = {}
+
+    svc.save_item(STEP_TRANSLATOR, chunk_id, {"translation": "from the journal"})
+    svc.save_item(STEP_CRITIC, chunk_id, {"round": 0, "problems": [
+        _problem(chunk_id).model_dump()
+    ]})
+    svc.save_item(STEP_TERMS_SOURCE, chunk_id, {"terms": ["الرحمن"]})
+    svc.save_item(STEP_REVIEWER, chunk_id, {"round": 5, "translation": "WRONG ROUND"})
+
+    replayed = svc.replay_into(shared)
+
+    assert replayed[STEP_TRANSLATOR] == 1
+    assert by_id[chunk_id].translation == "from the journal"
+    assert replayed[STEP_CRITIC] == 1
+    assert [p.chunk_id for p in shared[Store.PROBLEMS][Store.CRITIC]] == [chunk_id]
+    assert shared[Store.SOURCE_TERMS][chunk_id] == ["الرحمن"]
+    # the round-5 review entry must NOT be replayed into a round-0 store
+    assert by_id[chunk_id].review_round == -1
+    svc.clear_all_journals()
+
+
+def test_replay_without_store_discards_stale_journals(settings, profile):
+    svc = CheckpointService(settings, profile)
+    svc.save_item(STEP_TRANSLATOR, "c0", {"translation": "orphan"})
+    replayed = svc.replay_into({})  # no checkpoint to merge into
+    assert replayed == {}
+    assert svc.load_journal(STEP_TRANSLATOR) == []
+
+
+def test_interrupted_mid_node_resumes_without_repeating_items(
+    settings, prompts, profile, tmp_path, monkeypatch
+):
+    """THE scenario behind 'the checkpoint system is not resuming': a crash
+    DURING the translation batch. With the per-item journal, the chunks
+    already translated are replayed and never sent again."""
+    # probe run (separate output dir) to learn the deterministic chunk order
+    probe = settings.model_copy(deep=True)
+    probe.output.dir = tmp_path / "probe"
+    crash_on = _run(probe, prompts, profile, CountingLLM())[Store.CHUNKS][2].chunk_id
+
+    llm1 = CountingLLM()
+    orig_exec = TranslatorNode.exec_async
+
+    async def crash_on_chunk(self, item):
+        if item["chunk_id"] == crash_on:
+            raise RuntimeError("mid-node kill")
+        return await orig_exec(self, item)
+
+    monkeypatch.setattr(TranslatorNode, "exec_async", crash_on_chunk)
+    with pytest.raises(RuntimeError, match="mid-node kill"):
+        _run(settings, prompts, profile, llm1)
+    monkeypatch.undo()
+
+    svc = CheckpointService(settings, profile)
+    journaled = {e["key"] for e in svc.load_journal(STEP_TRANSLATOR)}
+    assert crash_on not in journaled, "the in-flight chunk was not journaled"
+    assert journaled <= {c.chunk_id for c in svc.load()[Store.CHUNKS]}
+    assert len(journaled) >= 1
+
+    llm2 = CountingLLM()
+    shared = _run(settings, prompts, profile, llm2)
+    n_chunks = len(shared[Store.CHUNKS])
+    # only the UN-journaled chunks are translated again — zero repeats
+    assert llm2.translate_calls == n_chunks - len(journaled)
+    assert all(c.translation.strip() for c in shared[Store.CHUNKS])
+    assert shared[Store.RUN_REPORT]["resumed"] is True
+
+
+def test_hard_kill_mid_node_then_resume(settings, prompts, profile, tmp_path):
+    """A subprocess runs the pipeline and os._exit(9)s (SIGKILL-style: no
+    unwinding, no cleanup) mid-translation. The fsynced journal must
+    survive, and the resumed run must not repeat those chunks."""
+    # probe run (separate output dir) to learn the deterministic chunk order
+    probe = settings.model_copy(deep=True)
+    probe.output.dir = tmp_path / "probe"
+    crash_on = _run(probe, prompts, profile, CountingLLM())[Store.CHUNKS][2].chunk_id
+
+    runner = tmp_path / "crash_runner.py"
+    runner.write_text(
+        "import asyncio, os\n"
+        "from pathlib import Path\n"
+        "from tafsir_flow.flow import run_pipeline\n"
+        "from tafsir_flow.nodes.translate import TranslatorNode\n"
+        "from tafsir_flow.services.llm import LLMService\n"
+        "from tafsir_flow.services.prompts import PromptLibrary\n"
+        "from tafsir_flow.settings import TafsirFlowSettings, load_profile\n"
+        f"root = Path({str(ROOT)!r})\n"
+        "cfg = TafsirFlowSettings.load(root / 'config' / 'pipeline.yaml', root=root)\n"
+        f"cfg.output.dir = Path({str(settings.output.dir)!r})\n"
+        f"cfg.output.translated_source_name = {settings.output.translated_source_name!r}\n"
+        "orig = TranslatorNode.exec_async\n"
+        f"crash_on = {crash_on!r}\n"
+        f"journal = Path({str(settings.checkpoint_dir)!r}) / 'journal' / 'translator.jsonl'\n"
+        "async def crashing(self, item):\n"
+        "    if item['chunk_id'] == crash_on:\n"
+        "        # hard kill only AFTER other items' fsynced entries are durable,\n"
+        "        # so the test proves the journal survives SIGKILL-style death\n"
+        "        while True:\n"
+        "            await asyncio.sleep(0.02)\n"
+        "            text = journal.read_text(encoding='utf-8') if journal.exists() else ''\n"
+        "            if len(text.splitlines()) >= 2:\n"
+        "                os._exit(9)\n"
+        "    return await orig(self, item)\n"
+        "TranslatorNode.exec_async = crashing\n"
+        "llm = LLMService(echo=True)\n"
+        "prompts = PromptLibrary(root / 'prompts')\n"
+        "profile = load_profile(root / 'profiles', 'en')\n"
+        "asyncio.run(run_pipeline(cfg, llm, prompts, profile))\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [sys.executable, str(runner)], capture_output=True, text=True, timeout=120
+    )
+    assert proc.returncode == 9, f"runner should have hard-killed: {proc.stderr[-500:]}"
+
+    svc = CheckpointService(settings, profile)
+    journaled = {e["key"] for e in svc.load_journal(STEP_TRANSLATOR)}
+    assert crash_on not in journaled, "the in-flight chunk was not journaled"
+    assert len(journaled) >= 1, "the fsynced journal survived the hard kill"
+
+    llm2 = CountingLLM()
+    shared = _run(settings, prompts, profile, llm2)
+    n_chunks = len(shared[Store.CHUNKS])
+    assert llm2.translate_calls == n_chunks - len(journaled), "no chunk translated twice"
+    assert all(c.translation.strip() for c in shared[Store.CHUNKS])
+    assert shared[Store.RUN_REPORT]["resumed"] is True

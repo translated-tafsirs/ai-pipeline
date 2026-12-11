@@ -12,14 +12,19 @@ the same node class runs twice with a different ``side``:
 ROLE      Zero-shot term extraction (GLiNER2) over every chunk.
 READS     CHUNKS
 WRITES    SOURCE_TERMS or TARGET_TERMS  (dict[chunk_id, list[str]])
+          TARGET_TERMS_ROUNDS (target side: per-chunk extraction round)
+JOURNAL   STEP_TERMS_SOURCE / STEP_TERMS_TARGET — one entry per chunk
 PROMPT    none — encoder model, no LLM involved.
 DEGRADED  When the gliner2 ML stack is missing, extraction returns []
           after one warning and the run continues glossary-less.
 
-RESUME    The source side runs once: its marker is plain presence of
-          SOURCE_TERMS. The target side re-runs whenever the translations
-          changed (a review round rewrote chunks), so it carries a round
-          marker (TARGET_TERMS_ROUND) compared against ITER.
+RESUME    Per chunk. The source side runs once: a chunk with terms is
+          skipped (presence in SOURCE_TERMS). The target side must match
+          the CURRENT translations, so each chunk carries its extraction
+          round (TARGET_TERMS_ROUNDS): chunks extracted this round are
+          skipped, stale ones re-extract. Journal entries carry the
+          round, so replaying can never resurrect a previous round's
+          terms.
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ import asyncio
 from typing import Literal
 
 from pocketflow import AsyncParallelBatchNode
-
+from tafsir_flow.checkpoint import STEP_TERMS_SOURCE, STEP_TERMS_TARGET, CheckpointService
 from tafsir_flow.services.extraction import SOURCE_SCHEMA, TARGET_SCHEMA, TermExtractor
 from tafsir_flow.store import Store
 
@@ -36,40 +41,70 @@ Side = Literal["source", "target"]
 
 
 class TermNode(AsyncParallelBatchNode):
-    def __init__(self, side: Side, *, repo: str, threshold: float) -> None:
+    def __init__(
+        self,
+        side: Side,
+        *,
+        repo: str,
+        threshold: float,
+        checkpointer: CheckpointService | None = None,
+    ) -> None:
         super().__init__()
         self.side = side
         schema = SOURCE_SCHEMA if side == "source" else TARGET_SCHEMA
         self.extractor = TermExtractor(repo, threshold, schema)
-        self._skipped = False  # set by prep when the checkpoint already covers this side
+        self.checkpointer = checkpointer
+        self.journal_step = STEP_TERMS_SOURCE if side == "source" else STEP_TERMS_TARGET
 
     async def prep_async(self, shared: dict) -> list[dict]:
-        if self.side == "source":
-            done = Store.SOURCE_TERMS in shared
-        else:
-            # target terms must match the CURRENT translations, so the round
-            # marker — not mere presence — decides the skip
-            done = shared.get(Store.TARGET_TERMS_ROUND, -1) == shared.get(Store.ITER, 0)
-        if done:
-            self._skipped = True
-            return []
+        terms = shared.get(
+            Store.SOURCE_TERMS if self.side == "source" else Store.TARGET_TERMS, {}
+        )
+        rounds = shared.get(Store.TARGET_TERMS_ROUNDS, {})
+        current = shared.get(Store.ITER, 0)
         items = []
         for chunk in shared[Store.CHUNKS]:
+            if self.side == "source":
+                if chunk.chunk_id in terms:
+                    continue  # resume/journal replay: already extracted
+            else:
+                # target terms must match the CURRENT translations: a chunk
+                # extracted this round is done; stale rounds re-extract
+                if rounds.get(chunk.chunk_id) == current:
+                    continue
             text = chunk.text if self.side == "source" else chunk.translation
             if text.strip():
-                items.append({"chunk_id": chunk.chunk_id, "text": text})
+                items.append(
+                    {
+                        "chunk_id": chunk.chunk_id,
+                        "text": text,
+                        # exec journals the round it worked at (target side)
+                        "round": current,
+                    }
+                )
         return items
 
     async def exec_async(self, item: dict) -> dict:
         # GLiNER2 is CPU/GPU-bound: keep it off the event loop
         spans = await asyncio.to_thread(self.extractor.extract, item["text"])
+        if self.checkpointer:
+            payload: dict = {"terms": spans}
+            if self.side == "target":
+                payload["round"] = item["round"]
+            await asyncio.to_thread(
+                self.checkpointer.save_item, self.journal_step, item["chunk_id"], payload
+            )
         return {"chunk_id": item["chunk_id"], "terms": spans}
 
     async def post_async(self, shared: dict, _, results) -> str:
-        if self._skipped:
-            return "default"  # checkpoint already holds this side's terms
         key = Store.SOURCE_TERMS if self.side == "source" else Store.TARGET_TERMS
-        shared[key] = {res["chunk_id"]: res["terms"] for res in results}
+        # MERGE, don't replace: journal-replayed chunks are already in the
+        # dict and must survive
+        bucket = shared.setdefault(key, {})
+        bucket.update({res["chunk_id"]: res["terms"] for res in results})
         if self.side == "target":
-            shared[Store.TARGET_TERMS_ROUND] = shared.get(Store.ITER, 0)
+            rounds = shared.setdefault(Store.TARGET_TERMS_ROUNDS, {})
+            current = shared.get(Store.ITER, 0)
+            for res in results:
+                rounds[res["chunk_id"]] = current
         return "default"

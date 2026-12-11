@@ -91,20 +91,22 @@ def build_flow(
         "source",
         repo=settings.extraction.model,
         threshold=settings.extraction.threshold,
+        checkpointer=checkpointer,
     )
     glossary = ckpt(TermTranslatorNode)(llm, prompts, profile, settings.extraction)
     numbers_source = ckpt(NumberSourceNode)()
-    translator = ckpt(TranslatorNode)(llm, prompts, profile)
-    critic = ckpt(CriticNode)(llm, prompts, profile)
+    translator = ckpt(TranslatorNode)(llm, prompts, profile, checkpointer)
+    critic = ckpt(CriticNode)(llm, prompts, profile, checkpointer)
     term_target = ckpt(TermNode)(
         "target",
         repo=settings.target_extraction_model,
         threshold=settings.extraction.threshold,
+        checkpointer=checkpointer,
     )
     check_terms = ckpt(TerminologyCheckNode)()
     check_numbers = ckpt(NumbersCheckNode)()
     aggregator = ckpt(AggregatorNode)(settings.review)
-    reviewer = ckpt(ReviewerNode)(llm, prompts, profile)
+    reviewer = ckpt(ReviewerNode)(llm, prompts, profile, checkpointer)
     exporter = ckpt(ExporterNode)(settings, llm_echo=llm.echo)
 
     loader - "default" >> chunker
@@ -134,8 +136,9 @@ async def run_pipeline(
     ends up in ``shared["run_report"]``).
 
     Resume: with checkpointing enabled (the default), an existing
-    compatible checkpoint is restored first and nodes skip the steps it
-    already covers; ``--fresh`` discards it instead.
+    compatible checkpoint is restored first, its per-item journals are
+    replayed into the store, and nodes skip the work that is already
+    there — per chunk; ``--fresh`` discards everything instead.
     """
     shared: dict = {}
     checkpointer = None
@@ -149,9 +152,12 @@ async def run_pipeline(
             if restored is not None:
                 shared = restored
                 shared[Store.RESUMED] = True
+                replayed = checkpointer.replay_into(shared)
                 logger.info(
-                    "Resumed from {} — completed steps will be skipped",
+                    "Resumed from {} — completed steps and items will be skipped "
+                    "(journal replay: {})",
                     checkpointer.path,
+                    replayed or "nothing in flight",
                 )
     flow = build_flow(settings, llm, prompts, profile, checkpointer=checkpointer)
     await flow.run_async(shared)

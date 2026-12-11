@@ -59,9 +59,16 @@ class Critique(BaseModel):
 
 
 class Problem(ProblemDraft):
-    """A problem stamped with the chunk it belongs to (aggregator input)."""
+    """A problem stamped with the chunk it belongs to (aggregator input).
+
+    ``round`` records which review round produced it (0 = the initial pass).
+    It is pipeline state, not prompt content — the critic stamps it after the
+    LLM responds, and checkpoint resume uses it to tell this round's
+    critiques apart from a previous round's stale ones.
+    """
 
     chunk_id: str = ""
+    round: int = 0
 
     def dedupe_key(self) -> tuple:
         return (self.chunk_id, self.kind, self.quote.strip(), self.explanation.strip())
@@ -94,7 +101,12 @@ class Passage:
 
 @dataclass
 class Chunk:
-    """One chunk of a passage: the unit every batch node actually processes."""
+    """One chunk of a passage: the unit every batch node actually processes.
+
+    ``review_round`` is pipeline state for checkpoint resume: the review
+    round that last rewrote the translation (-1 = never reviewed). It lets
+    the reviewer skip chunks it already revised this round after a crash.
+    """
 
     chunk_id: str                   # "<passage_id>#c<index>"
     passage_id: str
@@ -103,6 +115,7 @@ class Chunk:
     translation: str = ""
     context_ref: str = ""
     verses: str = ""
+    review_round: int = -1
 
     def as_prompt_dict(self) -> dict:
         return {"text": self.text, "translation": self.translation}
