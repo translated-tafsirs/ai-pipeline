@@ -30,7 +30,7 @@ extraction:
   # Without it the run continues glossary-less (degraded mode).
   model: fastino/gliner2.5-multi-v1
   target_model: null    # optional per-side override
-  threshold: 0.4        # span confidence floor
+  threshold: 0.3        # span confidence floor
   max_terms: 60         # glossary size cap per run
 
 review:

@@ -19,11 +19,16 @@ dependencies = [
     "litellm>=1.60",
     "instructor>=1.16",
     "tenacity>=8.2",
+    "markdownify>=1.0.0"
 ]
 
 [project.optional-dependencies]
 # GLiNER2 zero-shot term extraction (pulls transformers + torch)
-ner = ["gliner2>=2.2"]
+ner = [
+    "gliner2[local]>=2.2",
+    "torch>=2.14.1",
+    "transformers>=5.20.2",
+]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [project.scripts]

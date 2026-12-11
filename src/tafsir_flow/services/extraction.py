@@ -25,19 +25,23 @@ from __future__ import annotations
 import warnings
 from collections import Counter
 from functools import lru_cache
+from threading import Lock
 
 from tafsir_flow.schemas import TermCandidate
 
+_MODEL_LOCK = Lock()
 # Entity labels per side. Labels stay IDENTICAL on both sides (easy to
 # explain and compare); descriptions do the language-specific tuning.
 # GLiNER2 matches labels as-is, so keep them plain nouns.
-SOURCE_SCHEMA: dict[str, str] = {
-    "person": "a named person: prophet, companion, scholar, narrator",
-    "place": "a named place or tribe homeland",
-    "tribe": "a tribe, clan, or people",
-    "book": "a named written work or scripture",
-    "school": "a school of thought, sect, or legal school",
-    "divine name": "a name or epithet of God",
+SOURCE_SCHEMA: dict[str, str]   = {
+    "term": (
+        "A significant religious, theological, Quranic, "
+        "historical, or linguistic term or expression. "
+        "Include names, titles, divine attributes, names of "
+        "scriptures and books, technical concepts, and "
+        "distinctive expressions that may require consistent "
+        "translation. Exclude ordinary descriptive language."
+    )
 }
 
 TARGET_SCHEMA: dict[str, str] = {
@@ -50,7 +54,7 @@ class ModelUnavailable(RuntimeError):
 
 
 @lru_cache(maxsize=4)
-def load_extractor(repo: str):
+def _load_extractor(repo: str):
     """Load a GLiNER2 extractor, once per repo per process.
 
     The import happens here (not at module top) because gliner2's model
@@ -58,7 +62,7 @@ def load_extractor(repo: str):
     stay importable without them.
     """
     try:
-        from gliner2 import GLiNER2  # noqa: PLC0415 — deliberately lazy
+        from gliner2 import AutoExtractor  # noqa: PLC0415 — deliberately lazy
     except ImportError as exc:
         raise ModelUnavailable(
             "GLiNER2 requires the ML stack. Install it with: pip install 'tafsir-flow[ner]'"
@@ -66,8 +70,13 @@ def load_extractor(repo: str):
     # transformers/hub can be chatty; their warnings are noise for users
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return GLiNER2.from_pretrained(repo)
+        return AutoExtractor.from_pretrained(
+            repo,
+        )
 
+def load_extractor(repo: str):
+    with _MODEL_LOCK:
+        return _load_extractor(repo)
 
 class TermExtractor:
     """Zero-shot term extraction for one side of the pipeline."""
@@ -88,21 +97,14 @@ class TermExtractor:
             return False
 
     def extract(self, text: str) -> list[str]:
-        """Term spans found in ``text``, deduplicated, input order preserved.
-
-        Returns [] in degraded mode (after one warning), never raises.
-        """
         if self._degraded:
             return []
+
         try:
             model = load_extractor(self.repo)
-        except ModelUnavailable as exc:
-            self._degraded = True
-            warnings.warn(
-                f"Term extraction disabled for this run: {exc}",
-                stacklevel=2,
-            )
+        except ModelUnavailable:
             return []
+
         raw = model.extract_entities(
             text,
             entity_types=list(self.schema),

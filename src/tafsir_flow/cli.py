@@ -16,6 +16,7 @@ import json
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
 from loguru import logger
 
 from tafsir_flow.flow import run_pipeline
@@ -41,6 +42,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
     args = parse_args(argv)
     logger.remove()
     logger.add(sys.stderr, level="DEBUG" if args.verbose else "INFO")
