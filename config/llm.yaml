@@ -1,4 +1,4 @@
-# LiteLLM Router configuration.
+# LiteLLM Router configuration (Google AI Studio Free Tier).
 #
 # Prompt frontmatter (prompts/*.prompt) references LOGICAL model names
 # ("translator", "critic", "glossary"); each maps to a concrete provider
@@ -7,26 +7,33 @@
 model_list:
   - model_name: translator
     litellm_params:
-      model: anthropic/claude-sonnet-4-5
+      model: gemini/gemini-4-hydrogen
+      api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
+
   - model_name: translator-fallback
     litellm_params:
-      model: openai/gpt-4.1
+      model: gemini/gemini-3.8-flash
+      api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
+
   - model_name: critic
     litellm_params:
-      model: openai/gpt-4.1
+      model: gemini/gemini-4-hydrogen
+      api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
+
   - model_name: glossary
     litellm_params:
-      model: anthropic/claude-sonnet-4-5
+      model: gemini/gemini-3.5-flash-lite
+      api_key: os.environ/GEMINI_API_KEY
       max_tokens: 4096
 
 router_settings:
   num_retries: 2
   timeout: 180
   fallbacks:
-    - translator: [translator-fallback]
+    - translator: ["translator-fallback"]
 
 litellm_settings:
   drop_params: true

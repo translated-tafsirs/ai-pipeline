@@ -7,10 +7,14 @@ ROLE      Re-attach every chunk translation to its passage and write the
           writes ``run_report.json`` summarizing the run (counts, review
           rounds, problems, degraded flags) so no run is ever a black box.
 READS     COLLECTION, PASSAGES, CHUNKS_BY_ID, ITER, LAST_PROBLEMS,
-          ITERATION_PROBLEMS, GLOSSARY, SOURCE_NAME, SOURCE_TERMS
+          ITERATION_PROBLEMS, GLOSSARY, SOURCE_NAME, SOURCE_TERMS, RESUMED
 WRITES    output/<translated_source_name>.json, output/run_report.json,
           RUN_REPORT
 DEGRADED  none — export always runs; the report records degraded state.
+
+RESUME    Never skipped: exporting is cheap and idempotent, and after a
+          resume it must reflect the restored state. The report records
+          whether this run resumed from a checkpoint.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ class RunSummary:
     glossary_terms: int
     extraction_degraded: bool
     llm_echo: bool
+    resumed: bool = False
     output_file: str = ""
 
 
@@ -63,6 +68,7 @@ class ExporterNode(AsyncNode):
             glossary_terms=len(shared.get(Store.GLOSSARY, {})),
             extraction_degraded=not any(shared.get(Store.SOURCE_TERMS, {}).values()),
             llm_echo=self.llm_echo,
+            resumed=bool(shared.get(Store.RESUMED, False)),
         )
         return {
             "summary": summary,

@@ -7,6 +7,9 @@ ROLE      Split each passage with the chunking service (Chonkie, Arabic-
 READS     PASSAGES
 WRITES    CHUNKS, CHUNKS_BY_ID
 DEGRADED  none — chunking is pure code (chonkie, or character fallback).
+
+RESUME    Skipped when CHUNKS is already in the restored store (presence
+          is the marker — chunking runs once and is deterministic).
 """
 
 from __future__ import annotations
@@ -25,8 +28,12 @@ class ChunkerNode(AsyncParallelBatchNode):
     def __init__(self, settings: TafsirFlowSettings) -> None:
         super().__init__()
         self.chunker = DocumentChunker(settings.chunker)
+        self._skipped = False  # set by prep when the checkpoint already has chunks
 
     async def prep_async(self, shared: dict) -> list[Passage]:
+        if shared.get(Store.CHUNKS):
+            self._skipped = True
+            return []
         return shared[Store.PASSAGES]
 
     async def exec_async(self, passage: Passage) -> list[Chunk]:
@@ -48,6 +55,8 @@ class ChunkerNode(AsyncParallelBatchNode):
         return chunks
 
     async def post_async(self, shared: dict, _, chunks_per_passage) -> str:
+        if self._skipped:
+            return "default"  # checkpoint already holds CHUNKS / CHUNKS_BY_ID
         chunks = [chunk for group in chunks_per_passage for chunk in group]
         shared[Store.CHUNKS] = chunks
         shared[Store.CHUNKS_BY_ID] = {chunk.chunk_id: chunk for chunk in chunks}

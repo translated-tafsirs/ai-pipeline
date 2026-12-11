@@ -6,10 +6,15 @@ ROLE      For every chunk that has problems, one revision call. The prompt
           Chunks without problems are never sent (cheap and safe).
 READS     LAST_PROBLEMS, CHUNKS_BY_ID, GLOSSARY
 WRITES    revised translations into chunks' translation field
+          REVIEWER_ROUND (resume marker)
 PROMPT    prompts/reviewer.prompt (free-text output, no response model)
 DEGRADED  Echo mode returns the current translation unchanged.
 LOOP      Always returns "recheck" -> back to the critic. The Aggregator
           owns the stopping rule, not this node.
+
+RESUME    Skipped when REVIEWER_ROUND equals ITER: the marker is written
+          in the same post that stores the revisions, and even a "nothing
+          to fix" round is marked (the round was handled).
 """
 
 from __future__ import annotations
@@ -28,8 +33,12 @@ class ReviewerNode(AsyncParallelBatchNode):
         self.llm = llm
         self.prompts = prompts
         self.profile = profile
+        self._skipped = False  # set by prep when this round is already checkpointed
 
     async def prep_async(self, shared: dict) -> list[dict]:
+        if shared.get(Store.REVIEWER_ROUND, -1) == shared.get(Store.ITER, 0):
+            self._skipped = True
+            return []
         by_id: dict[str, Chunk] = shared[Store.CHUNKS_BY_ID]
         problems: list[Problem] = shared[Store.LAST_PROBLEMS]
         per_chunk: dict[str, list[Problem]] = {}
@@ -60,7 +69,10 @@ class ReviewerNode(AsyncParallelBatchNode):
         return item["chunk_id"], revised
 
     async def post_async(self, shared: dict, _, results) -> str:
-        by_id = shared[Store.CHUNKS_BY_ID]
-        for chunk_id, revised in results:
-            by_id[chunk_id].translation = revised
+        if not self._skipped:
+            by_id = shared[Store.CHUNKS_BY_ID]
+            for chunk_id, revised in results:
+                by_id[chunk_id].translation = revised
+        # the round is handled either way — mark it so a resume skips it
+        shared[Store.REVIEWER_ROUND] = shared.get(Store.ITER, 0)
         return "recheck"  # the aggregator decides whether this was the last round

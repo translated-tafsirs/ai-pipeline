@@ -15,6 +15,11 @@ WRITES    SOURCE_TERMS or TARGET_TERMS  (dict[chunk_id, list[str]])
 PROMPT    none — encoder model, no LLM involved.
 DEGRADED  When the gliner2 ML stack is missing, extraction returns []
           after one warning and the run continues glossary-less.
+
+RESUME    The source side runs once: its marker is plain presence of
+          SOURCE_TERMS. The target side re-runs whenever the translations
+          changed (a review round rewrote chunks), so it carries a round
+          marker (TARGET_TERMS_ROUND) compared against ITER.
 """
 
 from __future__ import annotations
@@ -36,8 +41,18 @@ class TermNode(AsyncParallelBatchNode):
         self.side = side
         schema = SOURCE_SCHEMA if side == "source" else TARGET_SCHEMA
         self.extractor = TermExtractor(repo, threshold, schema)
+        self._skipped = False  # set by prep when the checkpoint already covers this side
 
     async def prep_async(self, shared: dict) -> list[dict]:
+        if self.side == "source":
+            done = Store.SOURCE_TERMS in shared
+        else:
+            # target terms must match the CURRENT translations, so the round
+            # marker — not mere presence — decides the skip
+            done = shared.get(Store.TARGET_TERMS_ROUND, -1) == shared.get(Store.ITER, 0)
+        if done:
+            self._skipped = True
+            return []
         items = []
         for chunk in shared[Store.CHUNKS]:
             text = chunk.text if self.side == "source" else chunk.translation
@@ -51,6 +66,10 @@ class TermNode(AsyncParallelBatchNode):
         return {"chunk_id": item["chunk_id"], "terms": spans}
 
     async def post_async(self, shared: dict, _, results) -> str:
+        if self._skipped:
+            return "default"  # checkpoint already holds this side's terms
         key = Store.SOURCE_TERMS if self.side == "source" else Store.TARGET_TERMS
         shared[key] = {res["chunk_id"]: res["terms"] for res in results}
+        if self.side == "target":
+            shared[Store.TARGET_TERMS_ROUND] = shared.get(Store.ITER, 0)
         return "default"

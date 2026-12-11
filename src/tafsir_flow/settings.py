@@ -63,6 +63,15 @@ class ReviewConfig(BaseModel):
     max_iterations: int = Field(default=3, ge=1)
 
 
+class CheckpointConfig(BaseModel):
+    """Crash-resume checkpoints (checkpoint.py)."""
+
+    # Save the store after every node step and resume from it on start.
+    enabled: bool = True
+    # CLI --fresh: discard an existing checkpoint and run from scratch.
+    fresh: bool = False
+
+
 class LLMConfig(BaseModel):
     """LiteLLM router config (services/llm.py). Logical names in llm.yaml."""
 
@@ -85,6 +94,7 @@ class TafsirFlowSettings(BaseModel):
     chunker: ChunkerConfig = ChunkerConfig()
     extraction: ExtractionConfig = ExtractionConfig()
     review: ReviewConfig = ReviewConfig()
+    checkpoint: CheckpointConfig = CheckpointConfig()
     llm: LLMConfig = LLMConfig()
     output: OutputConfig = OutputConfig()
 
@@ -114,6 +124,11 @@ class TafsirFlowSettings(BaseModel):
     def target_extraction_model(self) -> str:
         """Model used on the translation side (defaults to the source model)."""
         return self.extraction.target_model or self.extraction.model
+
+    @property
+    def checkpoint_dir(self) -> Path:
+        """Where checkpoint.json lives — inside the output dir by default."""
+        return self.output.dir / "checkpoint"
 
 
 def _resolve(path: Path, root: Path) -> Path:

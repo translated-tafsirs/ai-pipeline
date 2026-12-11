@@ -36,6 +36,11 @@ extraction:
 review:
   max_iterations: 3     # Aggregator <-> Reviewer loop cap
 
+checkpoint:
+  # Save the store after every node step and resume interrupted runs.
+  # CLI: --fresh discards an existing checkpoint; --no-checkpoint disables.
+  enabled: true
+
 llm:
   config_path: config/llm.yaml
 

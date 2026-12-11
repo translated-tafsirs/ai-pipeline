@@ -29,18 +29,29 @@ Graph (single linear pass + one review cycle)::
       |  "done"
     ExporterNode                QUL grouped JSON + run_report.json
 
-Two structural invariants (broken = silent no-ops):
+Three structural invariants (broken = silent no-ops):
 
 1. Every action string a node returns MUST have a successor registered
    here. PocketFlow only warns about missing successors and quietly ends.
 2. The loop's stopping rule lives ONLY in AggregatorNode (max_iterations).
    The Reviewer always returns "recheck"; the aggregator decides.
+3. Every node is wrapped by ``checkpoint_after``: when a node's ``post``
+   finishes writing its output, the whole store is persisted, so an
+   interrupted run resumes by skipping every already-complete step.
+   Nodes themselves never save — the wiring lives only here.
+
+RESUME SKIPS
+    ``run_pipeline`` restores a checkpoint (when present and configuration-
+    compatible) before the flow starts; nodes then short-circuit in their
+    ``prep`` when their output is already in the store. See checkpoint.py.
 """
 
 from __future__ import annotations
 
+from loguru import logger
 from pocketflow import AsyncFlow
 
+from tafsir_flow.checkpoint import CheckpointService, checkpointed
 from tafsir_flow.nodes.aggregate import AggregatorNode
 from tafsir_flow.nodes.checks import NumbersCheckNode, TerminologyCheckNode
 from tafsir_flow.nodes.chunker_node import ChunkerNode
@@ -55,6 +66,7 @@ from tafsir_flow.nodes.translate import TranslatorNode
 from tafsir_flow.services.llm import LLMService
 from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.settings import TafsirFlowSettings
+from tafsir_flow.store import Store
 
 
 def build_flow(
@@ -62,29 +74,38 @@ def build_flow(
     llm: LLMService,
     prompts: PromptLibrary,
     profile: dict,
+    checkpointer: CheckpointService | None = None,
 ) -> AsyncFlow:
-    """Wire every node. Services are constructed here and injected."""
-    loader = SourceLoaderNode(settings)
-    chunker = ChunkerNode(settings)
-    term_source = TermNode(
+    """Wire every node. Services are constructed here and injected.
+
+    Nodes are constructed through ``checkpointed(...)``: with checkpointing
+    on, each node class is subclassed so its completed ``post`` persists
+    the store (see checkpoint.py for why it must be a class-level subclass).
+    """
+    def ckpt(cls):
+        return checkpointed(cls, checkpointer)
+
+    loader = ckpt(SourceLoaderNode)(settings)
+    chunker = ckpt(ChunkerNode)(settings)
+    term_source = ckpt(TermNode)(
         "source",
         repo=settings.extraction.model,
         threshold=settings.extraction.threshold,
     )
-    glossary = TermTranslatorNode(llm, prompts, profile, settings.extraction)
-    numbers_source = NumberSourceNode()
-    translator = TranslatorNode(llm, prompts, profile)
-    critic = CriticNode(llm, prompts, profile)
-    term_target = TermNode(
+    glossary = ckpt(TermTranslatorNode)(llm, prompts, profile, settings.extraction)
+    numbers_source = ckpt(NumberSourceNode)()
+    translator = ckpt(TranslatorNode)(llm, prompts, profile)
+    critic = ckpt(CriticNode)(llm, prompts, profile)
+    term_target = ckpt(TermNode)(
         "target",
         repo=settings.target_extraction_model,
         threshold=settings.extraction.threshold,
     )
-    check_terms = TerminologyCheckNode()
-    check_numbers = NumbersCheckNode()
-    aggregator = AggregatorNode(settings.review)
-    reviewer = ReviewerNode(llm, prompts, profile)
-    exporter = ExporterNode(settings, llm_echo=llm.echo)
+    check_terms = ckpt(TerminologyCheckNode)()
+    check_numbers = ckpt(NumbersCheckNode)()
+    aggregator = ckpt(AggregatorNode)(settings.review)
+    reviewer = ckpt(ReviewerNode)(llm, prompts, profile)
+    exporter = ckpt(ExporterNode)(settings, llm_echo=llm.echo)
 
     loader - "default" >> chunker
     chunker - "default" >> term_source
@@ -108,11 +129,30 @@ async def run_pipeline(
     llm: LLMService,
     prompts: PromptLibrary,
     profile: dict,
-    shared: dict | None = None,
 ) -> dict:
     """Run the whole pipeline and return the shared store (the run report
-    ends up in ``shared["run_report"]``)."""
-    flow = build_flow(settings, llm, prompts, profile)
-    shared = {} if shared is None else shared
+    ends up in ``shared["run_report"]``).
+
+    Resume: with checkpointing enabled (the default), an existing
+    compatible checkpoint is restored first and nodes skip the steps it
+    already covers; ``--fresh`` discards it instead.
+    """
+    shared: dict = {}
+    checkpointer = None
+    if settings.checkpoint.enabled:
+        checkpointer = CheckpointService(settings, profile)
+        if settings.checkpoint.fresh:
+            checkpointer.discard()
+            logger.info("Checkpoint discarded (--fresh); starting from scratch")
+        else:
+            restored = checkpointer.load()
+            if restored is not None:
+                shared = restored
+                shared[Store.RESUMED] = True
+                logger.info(
+                    "Resumed from {} — completed steps will be skipped",
+                    checkpointer.path,
+                )
+    flow = build_flow(settings, llm, prompts, profile, checkpointer=checkpointer)
     await flow.run_async(shared)
     return shared

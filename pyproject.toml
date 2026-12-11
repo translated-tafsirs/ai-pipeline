@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tafsir-flow"
-version = "0.2.0"
-description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Chonkie chunking, GLiNER2 glossary-first term extraction, LLM translation, critique, and review."
+version = "0.4.0"
+description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Chonkie chunking, GLiNER2.5 glossary-first term extraction, LLM translation, critique, review, and checkpoint/resume."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "pocketflow-framework>=0.0.1",
+    # Pocket Flow itself is vendored at src/tafsir_flow/_pocketflow.py
     "pydantic>=2.7",
     "jinja2>=3.1",
     "pyyaml>=6.0",
@@ -19,11 +19,10 @@ dependencies = [
     "litellm>=1.60",
     "instructor>=1.16",
     "tenacity>=8.2",
-    "markdownify>=1.0.0"
 ]
 
 [project.optional-dependencies]
-# GLiNER2 zero-shot term extraction (pulls transformers + torch)
+# GLiNER2.5 zero-shot term extraction (the full ML stack)
 ner = [
     "gliner2[local]>=2.2",
     "torch>=2.14.1",
@@ -45,8 +44,9 @@ asyncio_mode = "auto"
 line-length = 100
 target-version = "py310"
 extend-exclude = [
-    # the user's vendored QUL utility — kept byte-identical, not linted
+    # vendored, kept verbatim — not linted
     "src/tafsir_flow/qul_tafsir.py",
+    "src/tafsir_flow/_pocketflow.py",
 ]
 
 [tool.ruff.lint]

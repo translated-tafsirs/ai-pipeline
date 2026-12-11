@@ -1,9 +1,11 @@
 # tafsir-flow
 
 A **glossary-first translation pipeline** for classical tafsir, built on
-[Pocket Flow](https://github.com/zvict/pocketflow). It takes QUL tafsir JSON
-in, produces a translated QUL JSON out — with a run-wide term glossary,
-deterministic number/terminology verification, and an agentic review loop.
+Pocket Flow (vendored — the graph engine is one readable file in this repo).
+It takes QUL tafsir JSON in, produces a translated QUL JSON out — with a
+run-wide term glossary, deterministic number/terminology verification, an
+agentic review loop, and **checkpoint/resume**: an interrupted run continues
+where it stopped and never repeats completed paid work.
 
 ```
 load → chunk → extract terms → build glossary → snapshot numbers
@@ -21,14 +23,17 @@ There are three layers, and they only meet in `flow.py`:
 
 | Layer | Where | Knows about | Never touches |
 |---|---|---|---|
-| **Services** | `src/tafsir_flow/services/` | the outside world: LLMs, Chonkie, GLiNER2, prompt files | Pocket Flow |
+| **Services** | `src/tafsir_flow/services/` | the outside world: LLMs, Chonkie, GLiNER2.5, prompt files | the graph engine |
 | **Nodes** | `src/tafsir_flow/nodes/` | one step each: read store → work → write store | each other |
 | **Graph** | `flow.py` | which node follows which | how nodes work |
 
 Every node file opens with a header documenting its **ROLE / READS / WRITES /
-PROMPT / DEGRADED** behavior. `store.py` is the contract sheet: every shared
-key, who writes it, who reads it. If you read `flow.py` + `store.py`, you know
-the whole system's shape; each node body is then self-explanatory.
+PROMPT / DEGRADED / RESUME** behavior. `store.py` is the contract sheet: every shared
+key, who writes it, who reads it. The graph engine itself is
+`src/tafsir_flow/_pocketflow.py` — 99 lines, worth reading once.
+
+If you read `flow.py` + `store.py`, you know the whole system's shape; each
+node body is then self-explanatory.
 
 ## 2. The shared store (the data contract)
 
@@ -47,14 +52,50 @@ Nodes never call each other; they exchange data through one dict (`shared`).
 | `TermNode("target")` | `target_terms` | `dict[chunk_id, list[str]]` | terminology check |
 | `TerminologyCheckNode` | `problems["terminology"]` | `list[Problem]` | aggregator |
 | `NumbersCheckNode` | `problems["numbers"]` | `list[Problem]` | aggregator |
-| `AggregatorNode` | `last_problems`, `iter` | capped list, round count | reviewer, exporter |
+| `AggregatorNode` | `last_problems`, `iter`, `last_decision` | capped list, round count, routing | reviewer, exporter |
 | `ExporterNode` | `run_report` | dict | you |
 
 `Passage` = one unique QUL `TafsirEntry` (a grouped ayah range).
 `Chunk` = one LLM-budget piece of a passage, stamped with its verse context
 (`context_ref`, `verses`) so every prompt is self-contained.
 
-## 3. The design decisions that matter
+A handful of keys exist only for checkpointing: the round markers
+(`problems_round`, `target_terms_round`, `reviewer_round`, `aggregator_round`)
+and `resumed`. They are written in the same node `post` that writes the data
+they vouch for — a restored store can never pair a new round with old
+artifacts.
+
+## 3. Checkpoint / resume (`checkpoint.py`)
+
+The requirement: **if the project is interrupted, it can continue.** The
+design, in one paragraph per concern:
+
+* **Save** — after *every* completed node step, `checkpoint_after` (wired
+  once in `flow.build_flow`) persists the whole store to
+  `output/checkpoint/checkpoint.json`, atomically (tmp file + `os.replace`):
+  a kill mid-write can never corrupt the previous checkpoint.
+* **Resume** — on start, `run_pipeline` loads the checkpoint (when present)
+  and restores the store. Nodes then short-circuit in their `prep`: one-shot
+  steps check plain presence (`GLOSSARY in shared`); steps that run every
+  review round compare their round marker against `iter`.
+* **Safety** — the file carries a SHA-256 fingerprint of the resolved
+  settings + language profile. If the configuration changed, resuming would
+  silently mix old and new state, so `load()` raises and points at
+  `--fresh`. A corrupt file warns and starts fresh instead.
+* **Special case** — the vendored QUL `AyahCollection` is deliberately not
+  serialized; on resume the loader re-reads it from disk (a plain JSON read)
+  and re-attaches it. The QUL utility stays a black box.
+* **Honest granularity** — saves are per *node step*, not per LLM call: a
+  node killed mid-execution reruns that whole step (transient per-call
+  failures are already absorbed by the LLM retries). Per-item durability
+  would cost more clarity than it buys today; the resume semantics and this
+  trade-off are documented in `checkpoint.py`'s docstring.
+
+CLI flags: resuming is the DEFAULT. `--fresh` discards the checkpoint;
+`--no-checkpoint` disables saving entirely. The run report records
+`"resumed": true` when a run was restored.
+
+## 4. The design decisions that matter
 
 **Chonkie for chunking.** `services/chunking.py` wraps Chonkie's
 `RecursiveChunker` with Arabic-aware rules (paragraphs → sentences including
@@ -63,13 +104,18 @@ sentence boundaries, so translations stay coherent and the exporter can
 re-join them with spaces. A dependency-free `character` engine is the
 fallback and keeps tests deterministic.
 
-**One extractor, both sides (GLiNER2).** `services/extraction.py` +
-`nodes/terms.py` are the GLiNER2 collapse: the *same* node class runs twice —
-`side="source"` (Arabic, before translation) proposes glossary terms;
-`side="target"` (translation, after critique) feeds the coverage check.
-Labels and descriptions live in two plain dicts at the top of the service.
-Without the ML stack (`pip install "tafsir-flow[ner]"`), extraction degrades
-to a one-time warning and empty results — the pipeline still runs.
+**One extractor, both sides (GLiNER2.5).** `services/extraction.py` +
+`nodes/terms.py`: the SAME node class runs twice — `side="source"` (Arabic,
+before translation) proposes glossary terms; `side="target"` (translation,
+after critique) feeds the coverage check. The schema is a single `"term"`
+label with a tuned description, validated against the real model on
+Al-Fatiha tafsir chunks: it returns clean multi-word phrases (`مالك يوم
+الدين`, `مصحف القرآن`, `أم الكتاب`) where fine-grained labels (person /
+place / book / ...) fragmented the same spans. The adapter flattens the
+verified result envelope `{'entities': {'term': [...]}}` and counts
+candidates by *normalized* form, so diacritic variants of a term merge
+across chunks. Loading the model is lock-protected: parallel `to_thread`
+extractions would otherwise race inside `lru_cache` on first use.
 
 **Glossary-first translation.** Terms are extracted and canonically
 translated ONCE per run (single LLM call in `TermTranslatorNode`), then the
@@ -86,42 +132,48 @@ honorifics); these checks add certainty.
 **The review loop is owned by one node.** `AggregatorNode` merges and dedupes
 all problem buckets, caps the list at 50, increments the round counter, and
 returns `"fix"` or `"done"`. `ReviewerNode` always returns `"recheck"`; it
-never decides to stop. Two invariants: every action string a node returns
-must have a successor registered in `flow.py` (PocketFlow only *warns* about
-missing ones and quietly ends), and the stopping rule lives only in the
-aggregator.
+never decides to stop. Three invariants: every action string a node returns
+must have a successor registered in `flow.py` (the graph engine only *warns*
+about missing ones and quietly ends), the stopping rule lives only in the
+aggregator, and the aggregator's decision is checkpointed (`last_decision`)
+so a resumed run replays it.
 
 **Degraded modes, stated honestly.** `--dry-run` runs an echo LLM: the
 "translation" is the source text, the critic always finds nothing, the
 reviewer keeps the text unchanged. That exercises the whole graph, the QUL
-round trip, and the number checks — but NOT instructor parsing or critique
-quality; those need real API keys. Same for GLiNER2: degraded ≠ validated.
+round trip, the checkpoint machinery, and the number checks — but NOT
+instructor parsing or critique quality; those need real API keys. Same for
+GLiNER2.5: degraded ≠ validated.
 
-## 4. Running it
+## 5. Running it
 
 ```bash
-pip install -e ".[dev]"          # + [ner] for GLiNER2 term extraction
-cp .env.example .env 2>/dev/null || true   # put provider API keys in .env
+pip install -e ".[dev]"          # + [ner] for GLiNER2.5 term extraction
+cp .env.example .env             # put provider API keys in .env
 
 tafsir-flow --dry-run            # whole graph offline, echo LLM
 tafsir-flow --dry-run --limit 3  # first 3 passages only (smoke test)
 tafsir-flow --profile en         # real run (models from config/llm.yaml)
+tafsir-flow --fresh              # discard a checkpoint, start over
 tafsir-flow -v                   # debug logging
 
 python -m tafsir_flow            # same as the tafsir-flow script
-pytest -q                        # 28 tests, fully offline
+pytest -q                        # all tests, fully offline
 ruff check src tests
 ```
 
-Outputs land in `output/`: `<translated_source_name>.json` (QUL grouped JSON,
-same ayah ranges, verse text carried over) and `run_report.json` (passage and
-chunk counts, review rounds, problem totals, glossary size, degraded flags).
+Point `loader.tafsir_path` at a real book (`tafsirs/tafsir-*.json`) for a
+production run. Outputs land in `output/`: `<translated_source_name>.json`
+(QUL grouped JSON, same ayah ranges, verse text carried over),
+`run_report.json` (counts, review rounds, problems, glossary size, degraded
+flags, `resumed`), and `checkpoint/` (delete it or pass `--fresh` to rerun
+from scratch).
 
-## 5. Configuration
+## 6. Configuration
 
 | File | Controls |
 |---|---|
-| `config/pipeline.yaml` | loader paths, HTML hygiene, chunk budget, GLiNER2 model/threshold/glossary cap, loop cap, output |
+| `config/pipeline.yaml` | loader paths, HTML hygiene, chunk budget, GLiNER2.5 model/threshold/glossary cap, loop cap, checkpointing, output |
 | `config/llm.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
 | `profiles/<code>.yaml` | target-language style sheet: register, audience, honorifics, transliteration, verse-reference style |
 | `prompts/*.prompt` | one file per LLM step: YAML frontmatter (logical model, temperature, `response_model`) + Jinja2 body |
@@ -131,7 +183,7 @@ hard error, never a silently empty prompt. `response_model:` names resolve
 against `schemas.py` (`Glossary`, `Critique`, `TafsirTranslation`) — the LLM
 literally cannot return the wrong shape.
 
-## 6. Extending it
+## 7. Extending it
 
 * **New LLM step** — add `prompts/<name>.prompt`, (optionally) a response
   model in `schemas.py`, a node class in `nodes/`, and two lines in
@@ -139,30 +191,59 @@ literally cannot return the wrong shape.
 * **Different chunker/extractor** — both are single-service adapters
   (`services/chunking.py`, `services/extraction.py`); swap the backend
   behind the same small interface.
+* **Multi-label schema experiment** — edit the dicts at the top of
+  `services/extraction.py`; nothing else changes.
 * **New deterministic check** — a node that reads `chunks_by_id` and writes a
-  `problems[...]` bucket; the aggregator picks it up automatically if you add
-  the bucket to its merge order.
-* **New language** — add `profiles/<code>.yaml`; extraction labels can be
-  re-tuned in `services/extraction.py`.
+  `problems[...]` bucket plus its `problems_round` marker; the aggregator
+  picks the bucket up automatically.
+* **New store key** — add the constant + doc row in `store.py` AND a codec
+  entry in `checkpoint.py`'s table; encoding an unknown key raises, so the
+  two files can't drift apart silently.
+* **New language** — add `profiles/<code>.yaml`; tune the target-side term
+  description in `services/extraction.py`.
 
-## 7. Known limitations (before a real book)
+## 8. Known limitations (before a real book)
 
-1. **GLiNER2 on Classical Arabic is unvalidated.** These checkpoints are
-   trained on modern text; tafsir morphology is out-of-distribution. Run a
-   golden-set bake-off (~50 hand-labeled spans) before trusting the glossary.
-2. **Word numbers are invisible** ("سبع آيات" vs "seven verses") — only
+1. **GLiNER2.5 is encouraging but unvalidated at scale.** The Al-Fatiha
+   smoke run returned clean, well-bounded phrases (divine epithets, Quran
+   names) — better than the out-of-distribution fear. Still: bake off against
+   a hand-labeled golden set on richer surahs (names, dates, peoples — e.g.
+   Al-Baqarah tafsir) before trusting it, and probe with
+   `include_confidence=True` to tune the threshold.
+2. **Overlapping terms both enter the glossary** (`القرآن` and
+   `مصحف القرآن`) — legitimate as separate entries, but the consistency
+   checker enforces both simultaneously.
+3. **Word numbers are invisible** ("سبع آيات" vs "seven verses") — only
    digits and verse refs are checked.
-3. **No checkpoint/resume** — a crash mid-run loses paid work.
-4. **The recheck re-critiques every chunk**, not only the ones the reviewer
+4. **Checkpoint granularity is per node step** — an interrupted node reruns
+   wholly on resume (see §3). Fine for crashes; a hard kill in the middle of
+   a very large translation batch still loses that batch.
+5. **The recheck re-critiques every chunk**, not only the ones the reviewer
    touched — tripled critic cost per round on long tafsirs.
-5. **No concurrency cap or budget guard** — every chunk fires at once; add a
+6. **No concurrency cap or budget guard** — every chunk fires at once; add a
    semaphore and a LiteLLM `max_budget` before large runs.
-6. **Glossary is per-run** — no seed-glossary file, no persistence across
-   runs of the same project.
+7. **Glossary is per-run** — no seed-glossary file, no persistence across
+   runs of the same project (a checkpointed run does preserve its glossary).
 
-## 8. Vendored code
+## 9. Vendored code
 
-`src/tafsir_flow/qul_tafsir.py` is the project's QUL loader, vendored
-byte-identical except for a 2-line provenance header. It is excluded from
-linting on purpose. When `upload/qul_tafsir.py` changes, re-vendor manually;
-the upload remains the source of truth.
+* `src/tafsir_flow/qul_tafsir.py` — the project's QUL loader, vendored
+  byte-identical except a 2-line provenance header. When the upstream copy
+  changes, re-vendor manually; it remains the source of truth.
+* `src/tafsir_flow/_pocketflow.py` — the Pocket Flow framework (99 lines,
+  MIT), vendored so the graph engine is readable and the project has no
+  hidden dependency. Both are excluded from linting on purpose.
+
+## 10. Changelog (highlights)
+
+* **0.4.0** — checkpoint/resume (per-node atomic saves, config fingerprint,
+  round-marker skips, `--fresh` / `--no-checkpoint`, `resumed` in the
+  report); GLiNER2.5 `AutoExtractor` + model-load lock; verified result
+  envelope handling (`{'entities': {...}}`); diacritic-merged term counting;
+  removed the dead legacy modules from the earlier prototype (they were not
+  imported by the live graph); Pocket Flow vendored (no external
+  `pocketflow-framework` dependency; `markdownify` dropped — it was
+  referenced only in comments).
+* **0.2.0** — full rewrite: services/nodes/graph layering, Chonkie
+  chunking, GLiNER2 term extraction, glossary-first translation,
+  deterministic checks, review loop, QUL round-trip export.

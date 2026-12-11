@@ -3,6 +3,8 @@
     tafsir-flow --dry-run                 # whole graph, offline, no keys
     tafsir-flow --profile en              # real run (needs API keys in .env)
     tafsir-flow --limit 3 --dry-run       # first 3 passages only (smoke test)
+    tafsir-flow                           # resume an interrupted run (default)
+    tafsir-flow --fresh                   # discard the checkpoint, start over
 
 Exit code is 0 even when problems remain (that is a *result*, not a
 failure); non-zero means the pipeline itself could not run.
@@ -37,6 +39,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="translate only the first N passages")
     parser.add_argument("--source-name", default=None, help="override the QUL tafsir source id")
     parser.add_argument("--output", type=Path, default=None, help="override the output directory")
+    parser.add_argument("--fresh", action="store_true",
+                        help="discard any existing checkpoint and start over "
+                             "(default: resume an interrupted run)")
+    parser.add_argument("--no-checkpoint", action="store_true",
+                        help="disable checkpointing entirely (no saves, no resume)")
     parser.add_argument("-v", "--verbose", action="store_true")
     return parser.parse_args(argv)
 
@@ -54,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
         settings.loader.source_name = args.source_name
     if args.output:
         settings.output.dir = args.output.resolve()
+    if args.fresh:
+        settings.checkpoint.fresh = True
+    if args.no_checkpoint:
+        settings.checkpoint.enabled = False
 
     profile_code = args.profile or "en"
     profile = load_profile(settings.root / "profiles", profile_code)

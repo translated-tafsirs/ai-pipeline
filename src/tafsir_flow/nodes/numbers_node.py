@@ -6,6 +6,9 @@ ROLE      For every chunk, record which verse references and numbers the
 READS     CHUNKS
 WRITES    SOURCE_NUMBERS (dict[chunk_id, NumberFacts])
 DEGRADED  none — regexes only.
+
+RESUME    Skipped when every chunk id already has a snapshot (the source
+          text never changes within a run, so presence is the marker).
 """
 
 from __future__ import annotations
@@ -18,13 +21,21 @@ from tafsir_flow.store import Store
 
 
 class NumberSourceNode(AsyncNode):
-    async def prep_async(self, shared: dict) -> list[Chunk]:
-        return shared[Store.CHUNKS]
+    async def prep_async(self, shared: dict) -> list[Chunk] | None:
+        chunks: list[Chunk] = shared[Store.CHUNKS]
+        snapshot = shared.get(Store.SOURCE_NUMBERS, {})
+        if all(chunk.chunk_id in snapshot for chunk in chunks):
+            return None  # resume: every chunk's facts are checkpointed
+        return chunks
 
-    async def exec_async(self, chunks: list[Chunk]) -> list[tuple[str, NumberFacts]]:
+    async def exec_async(self, chunks: list[Chunk] | None) -> list[tuple[str, NumberFacts]] | None:
+        if chunks is None:
+            return None
         # plain regexes over all chunks in one go — too small to parallelize
         return [(chunk.chunk_id, NumberFacts.from_text(chunk.text)) for chunk in chunks]
 
     async def post_async(self, shared: dict, _, results) -> str:
+        if results is None:  # resume skip
+            return "default"
         shared[Store.SOURCE_NUMBERS] = dict(results)
         return "default"

@@ -42,14 +42,18 @@ class LLMService:
         if not echo:
             if router_config is None:
                 raise ValueError("Real mode needs router_config (config/llm.yaml)")
-            from litellm import Router  # heavy import kept lazy
+
+            import litellm
+            from litellm.router import Router  # heavy import kept lazy
 
             cfg = dict(router_config)
             self._router = Router(
                 model_list=cfg["model_list"],
-                router_settings=cfg.get("router_settings", {}),
-                litellm_settings=cfg.get("litellm_settings", {}),
+                **cfg.get("router_settings", {}),
             )
+
+            for key, value in cfg.get("litellm_settings", {}).items():
+                setattr(litellm, key, value)
             # instructor wraps the router's async completion fn and adds
             # response_model validation + retries on schema violations.
             import instructor

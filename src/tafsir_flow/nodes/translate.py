@@ -8,6 +8,12 @@ WRITES    chunks' translation field (via CHUNKS_BY_ID)
 PROMPT    prompts/translator.prompt (response: TafsirTranslation)
 DEGRADED  In echo mode the "translation" is the source text itself;
           number checks still work, critique is skipped.
+
+RESUME    The single most expensive step — so the skip is per chunk:
+          already-translated chunks are filtered out of prep. With
+          per-node checkpoints the store is all-or-nothing per step, but
+          the filter also keeps this node honest if translations were
+          produced by a partial/manual state (e.g. a seed translation).
 """
 
 from __future__ import annotations
@@ -31,6 +37,8 @@ class TranslatorNode(AsyncParallelBatchNode):
         glossary = shared[Store.GLOSSARY]
         items = []
         for chunk in shared[Store.CHUNKS]:
+            if chunk.translation.strip():
+                continue  # resume: this chunk is already translated
             items.append(
                 {
                     # "entry" = verse context for the prompt; "chunk" = the texts

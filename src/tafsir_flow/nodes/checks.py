@@ -13,8 +13,12 @@ Two nodes, one file — they run back-to-back after the critic:
 ROLE      Verification against the source snapshot.
 READS     CHUNKS, GLOSSARY, SOURCE_TERMS, TARGET_TERMS, SOURCE_NUMBERS
 WRITES    PROBLEMS["terminology"] / PROBLEMS["numbers"]
+          PROBLEMS_ROUND[bucket] (resume markers)
 DEGRADED  Without the ML stack the target terms are [] and the check
           falls back to pure substring matching.
+
+RESUME    Both nodes run every round, so each compares its round marker
+          (PROBLEMS_ROUND[bucket]) against ITER.
 """
 
 from __future__ import annotations
@@ -30,7 +34,10 @@ _MAX_PROBLEMS_PER_NODE = 200  # safety valve; report shows the cap was hit
 
 
 class TerminologyCheckNode(AsyncNode):
-    async def prep_async(self, shared: dict) -> dict:
+    async def prep_async(self, shared: dict) -> dict | None:
+        if shared.get(Store.PROBLEMS_ROUND, {}).get(Store.TERMINOLOGY) \
+                == shared.get(Store.ITER, 0):
+            return None  # resume: this round's check is checkpoint-complete
         return {
             "chunks": shared[Store.CHUNKS],
             "glossary": shared[Store.GLOSSARY],
@@ -38,7 +45,9 @@ class TerminologyCheckNode(AsyncNode):
             "target_terms": shared[Store.TARGET_TERMS],
         }
 
-    async def exec_async(self, prep: dict) -> list[Problem]:
+    async def exec_async(self, prep: dict | None) -> list[Problem] | None:
+        if prep is None:
+            return None
         problems: list[Problem] = []
         glossary: dict[str, str] = prep["glossary"]
         target_terms: dict[str, list[str]] = prep["target_terms"]
@@ -76,13 +85,19 @@ class TerminologyCheckNode(AsyncNode):
             for span in found_spans
         )
 
-    async def post_async(self, shared: dict, _, problems: list[Problem]) -> str:
+    async def post_async(self, shared: dict, _, problems: list[Problem] | None) -> str:
+        if problems is None:  # resume skip
+            return "default"
         shared.setdefault(Store.PROBLEMS, {})[Store.TERMINOLOGY] = problems
+        shared.setdefault(Store.PROBLEMS_ROUND, {})[Store.TERMINOLOGY] = shared.get(Store.ITER, 0)
         return "default"
 
 
 class NumbersCheckNode(AsyncNode):
-    async def prep_async(self, shared: dict) -> list[tuple[Chunk, NumberFacts]]:
+    async def prep_async(self, shared: dict) -> list[tuple[Chunk, NumberFacts]] | None:
+        if shared.get(Store.PROBLEMS_ROUND, {}).get(Store.NUMBERS) \
+                == shared.get(Store.ITER, 0):
+            return None  # resume: this round's check is checkpoint-complete
         source_numbers: dict[str, NumberFacts] = shared[Store.SOURCE_NUMBERS]
         return [
             (chunk, source_numbers.get(chunk.chunk_id, NumberFacts()))
@@ -90,8 +105,12 @@ class NumbersCheckNode(AsyncNode):
             if chunk.translation.strip()
         ]
 
-    async def exec_async(self, items: list[tuple[Chunk, NumberFacts]]) -> list[list[Problem]]:
-        """Pure multiset comparison per chunk — one flat pass, no dispatch."""
+    async def exec_async(
+        self, items: list[tuple[Chunk, NumberFacts]] | None
+    ) -> list[list[Problem]] | None:
+        if items is None:
+            return None
+        # pure multiset comparison per chunk — one flat pass, no dispatch
         results = []
         for chunk, source_facts in items:
             target_facts = NumberFacts.from_text(chunk.translation)
@@ -108,7 +127,10 @@ class NumbersCheckNode(AsyncNode):
         return results
 
     async def post_async(self, shared: dict, _, results) -> str:
+        if results is None:  # resume skip
+            return "default"
         shared.setdefault(Store.PROBLEMS, {})[Store.NUMBERS] = [
             p for group in results for p in group
         ]
+        shared.setdefault(Store.PROBLEMS_ROUND, {})[Store.NUMBERS] = shared.get(Store.ITER, 0)
         return "default"

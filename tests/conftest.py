@@ -56,6 +56,7 @@ def profile() -> dict:
     return load_profile(ROOT / "profiles", "en")
 
 
+
 @pytest.fixture
 def chunker() -> DocumentChunker:
     # the real engine (chonkie) is a plain dependency — no torch needed
