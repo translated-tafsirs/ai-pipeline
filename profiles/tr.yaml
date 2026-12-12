@@ -13,10 +13,14 @@ honorifics:
   "رضي الله عنها": "(r.a.)"
   "رضي الله عنهم": "(r.a.)"
   "رحمه الله": "(rahimehullâh)"
-# Established Turkish words cover the core terms, so nothing is kept in transliteration.
-keep: []
+# Fixed renderings, added to the glossary at the start of every run. Like
+# any glossary term, a prompt sees one only when the word occurs in its
+# passage.
+fixed:
+  الله: Allah
+  الرحمن: Rahmân
+  الرحيم: Rahîm
 style: |-
-  - Write الله as "Allah".
   - Use established Turkish Islamic terms and Turkish spellings of names. A term with no Turkish equivalent is written in DİA transliteration instead of translated.
   - No Arabic script, and no transliteration in parentheses after words.
   - Verse citations stay where the source has them, in the same brackets, with the surah name in Diyanet spelling and Western digits: [الحجر: ٨٧] becomes [Hicr: 87].

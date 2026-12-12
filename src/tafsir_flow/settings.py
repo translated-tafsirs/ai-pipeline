@@ -141,7 +141,7 @@ def _resolve(path: Path, root: Path) -> Path:
 # Every key the prompts read from a target profile. ``code`` is an ISO 639-1
 # language code ("en", "zh", "ur"; "pt-BR" is fine): it names the glossary
 # and output files.
-PROFILE_KEYS = ("code", "name", "register", "honorifics", "keep", "style")
+PROFILE_KEYS = ("code", "name", "register", "honorifics", "fixed", "style")
 
 
 def load_profile(profiles_dir: Path, code: str) -> dict:

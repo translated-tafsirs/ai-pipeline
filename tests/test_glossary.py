@@ -185,3 +185,28 @@ def test_ignored_term_is_not_added_back(settings, prompts, profile):
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["entries"]["الرحمن"]["ignore"] is True
     assert "الرحمن" not in shared[Store.GLOSSARY].relevant("الرحمن")
+
+
+def test_profile_fixed_renderings_join_the_glossary(settings, prompts, profile):
+    fixed = {"الرحيم": "Ever-Merciful", "توحيد": "tawḥīd"}
+    llm = TermLLM()
+    shared = _run(settings, prompts, profile | {"fixed": fixed}, llm)
+
+    saved = GlossaryFile.load(settings.output.dir / "glossary" / "en.json", "en")
+    assert saved.relevant("الرحيم") == {"الرحيم": "Ever-Merciful"}
+    assert shared[Store.GLOSSARY].relevant("التوحيد") == {"توحيد": "tawḥīd"}
+    # a prompt sees a fixed term only where its word occurs: توحيد is in no passage
+    assert not any("tawḥīd" in p for p in llm.translator_prompts)
+    fatiha_3 = next(p for p in llm.translator_prompts if "الرحمن والرحيم اسمان" in p)
+    assert "الرحيم → Ever-Merciful" in fatiha_3
+
+
+def test_glossary_file_entry_wins_over_profile_fixed(settings, prompts, profile):
+    path = settings.output.dir / "glossary" / "en.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    edited = GlossaryFile(language="en")
+    edited.add([TermPair(arabic="الرحيم", translation="Most Merciful")], source="reviewer")
+    edited.save(path)
+
+    shared = _run(settings, prompts, profile | {"fixed": {"الرحيم": "Ever-Merciful"}}, TermLLM())
+    assert shared[Store.GLOSSARY].relevant("الرحيم") == {"الرحيم": "Most Merciful"}

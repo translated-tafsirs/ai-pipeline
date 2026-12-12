@@ -80,6 +80,11 @@ class GlossaryNode(AsyncNode):
 
     async def prep_async(self, shared: dict) -> dict:
         glossary = GlossaryFile.load(self.path, self.profile["code"])
+        # The profile's fixed renderings join the glossary like any term, so a
+        # prompt sees one only where its word occurs. An entry already in the
+        # file (e.g. edited by a reviewer) is kept as it is.
+        fixed = self.profile["fixed"] or {}
+        glossary.add([TermPair(arabic=a, translation=t) for a, t in fixed.items()], "profile")
         logger.info("Glossary {}: {} term(s) before this run", self.path, len(glossary))
         batches = make_batches(shared[Store.CHUNKS], self.settings.glossary.batch_chars)
         return {"glossary": glossary, "batches": batches}

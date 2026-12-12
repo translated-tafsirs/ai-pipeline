@@ -11,10 +11,23 @@ honorifics:
   "عليها السلام": "peace be upon her"
   "رضي الله عنه": "may Allah be pleased with him"
   "رحمه الله": "may Allah have mercy on him"
-# Terms left untranslated, written in IJMES transliteration in italics.
-keep: [tawḥīd, shirk, tafsīr, ḥadīth, sunna, fiqh, isnād, ijmāʿ, īmān]
+# Fixed renderings, added to the glossary at the start of every run. Like
+# any glossary term, a prompt sees one only when the word occurs in its
+# passage. Untranslated terms are in IJMES transliteration. سنة is left out:
+# it is also "year".
+fixed:
+  الله: Allah
+  الرحمن: All-Merciful
+  الرحيم: Ever-Merciful
+  توحيد: tawḥīd
+  شرك: shirk
+  تفسير: tafsīr
+  حديث: ḥadīth
+  فقه: fiqh
+  إسناد: isnād
+  إجماع: ijmāʿ
+  إيمان: īmān
 style: |-
-  - Write الله as "Allah", never "God".
   - No Arabic script, and no transliteration in parentheses after words.
   - Names in their common English spelling, without diacritics.
   - Verse citations stay where the source has them, in the same brackets, with the surah name in plain spelling and Western digits: [الحجر: ٨٧] becomes [al-Hijr: 87].

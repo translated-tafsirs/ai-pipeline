@@ -294,7 +294,7 @@ reported as problems.
 |---|---|
 | `config/pipeline.yaml` | loader paths, chunk budget, glossary file and batch size, loop cap, checkpointing, LLM concurrency, output |
 | `config/llm.yaml`, `config/llm-claude.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
-| `profiles/<code>.yaml` (`en`, `tr`) | target-language style sheet: `register`, `honorifics`, `keep` (terms left untranslated) and `style` (a few short rules). Every line is read on every call, and examples in it get copied, so keep it short |
+| `profiles/<code>.yaml` (`en`, `tr`) | target-language style sheet: `register`, `honorifics`, `fixed` (Arabic → fixed rendering, e.g. الله → Allah, توحيد → tawḥīd; added to the glossary each run, so a prompt sees one only where its word occurs; an entry already in the glossary file wins) and `style` (a few short rules). A rule or example in `style` is read on every call and tends to be applied whether or not it fits the passage, so keep it short and general |
 | `profiles/source/<name>.yaml` | how the source is written (chosen by `source_profile` in `pipeline.yaml`; default `classical-arabic`): `notes`: who holds a view (قيل / والصواب), chains of narrators, ﴿﴾ quotations, brackets, headings and bold; shown to the translator, critic and reviewer as `source` |
 | `prompts/*.prompt` | one file per LLM step: YAML frontmatter (logical model, temperature, `response_model`) + Jinja2 body |
 
@@ -369,7 +369,8 @@ literally cannot return the wrong shape.
   substring, longest term winning where terms overlap. Then: a versioned
   review file; a Turkish profile; "Allah" and transliteration rules in the
   English profile; shorter prompts (about a third of the words, no example terms) and
-  profiles; the lingua language check removed (it misread
+  profiles; fixed renderings that join the glossary instead of
+  being listed in every prompt; the lingua language check removed (it misread
   transliterated English as Tagalog); a stricter glossary prompt; Claude (Haiku 5.5) config
   for a demo run, with `structured_mode` (tools or JSON) per model.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
