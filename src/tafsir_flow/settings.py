@@ -27,16 +27,6 @@ class LoaderConfig(BaseModel):
     limit: int | None = None
 
 
-class HygieneConfig(BaseModel):
-    """Text clean-up applied before chunking (documents.py)."""
-
-    # QUL entries are HTML (<p>, <div>, <h3>, <span> ...). Turn it into
-    # blank-line paragraphs and "### " headings so the LLM translates prose,
-    # not markup, and the export keeps the paragraphs. [[...]] footnotes are
-    # removed either way.
-    strip_html: bool = True
-
-
 class ChunkerConfig(BaseModel):
     """How a passage is split into LLM-budget chunks (services/chunking.py).
 
@@ -96,7 +86,6 @@ class TafsirFlowSettings(BaseModel):
     """The whole pipeline configuration."""
 
     loader: LoaderConfig
-    hygiene: HygieneConfig = HygieneConfig()
     chunker: ChunkerConfig = ChunkerConfig()
     glossary: GlossaryConfig = GlossaryConfig()
     review: ReviewConfig = ReviewConfig()

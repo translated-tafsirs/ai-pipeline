@@ -1,11 +1,18 @@
-"""Source cleaning (footnotes, HTML -> paragraphs) and the export join."""
+"""Tafsir HTML -> Markdown (footnotes, paragraphs) and the export join."""
 
 from __future__ import annotations
 
-from tafsir_flow.documents import clean_source, join_translation, remove_footnotes, strip_html
+from tafsir_flow.documents import build_passages, join_translation
+from tafsir_flow.markdown import markdownify, remove_footnotes
+from tafsir_flow.qul_tafsir import AyahCollection, TafsirEntry
 from tafsir_flow.schemas import Chunk
 from tafsir_flow.services.chunking import DocumentChunker
 from tafsir_flow.settings import ChunkerConfig
+
+
+def md(html: str) -> str:
+    return markdownify(html, strip_footnotes=True)
+
 
 # --- footnotes -------------------------------------------------------------
 
@@ -32,47 +39,70 @@ def test_text_without_footnotes_untouched():
     assert remove_footnotes(text) == text
 
 
-# --- HTML -> paragraphs ----------------------------------------------------
+def test_footnotes_kept_unless_asked():
+    assert markdownify("<p>نص [[حاشية]]</p>") == "نص [[حاشية]]"
+
+
+def test_footnotes_removed_before_tags():
+    html = "<p>نص [[حاشية <b>فيها</b> وسم]] باق.</p><p>آخر.</p>"
+    assert md(html) == "نص باق.\n\nآخر."
+
+
+# --- HTML -> Markdown ------------------------------------------------------
 
 
 def test_paragraphs_kept():
-    assert strip_html("<p>أول.</p><p>ثاني.</p>") == "أول.\n\nثاني."
+    assert md("<p>أول.</p><p>ثاني.</p>") == "أول.\n\nثاني."
 
 
-def test_div_paragraphs_with_hard_wraps():
-    # as-Saadi: one <div> per paragraph, lines hard-wrapped and indented.
+def test_saadi_indented_break_is_a_wrap_flush_break_is_a_paragraph():
     html = (
-        '<div lang="ar" class="ar ">سطر أول\n      يكمل هنا.</div>\n'
-        '<div lang="ar">فقرة ثانية.</div>'
+        '<div lang="ar" class="ar ">\n<span class="brown">{15}</span>سطر أول\n'
+        "                        يكمل هنا.\nواعلم: فقرة ثانية.</div>\n"
+        '<div lang="ar">فقرة ثالثة.</div>'
     )
-    assert strip_html(html) == "سطر أول يكمل هنا.\n\nفقرة ثانية."
+    assert md(html) == "{15} سطر أول يكمل هنا.\n\nواعلم: فقرة ثانية.\n\nفقرة ثالثة."
 
 
-def test_heading_becomes_markdown():
-    html = "<h3>ذكر <span>من</span> قال ذلك:</h3><p>حدثنا.</p>"
-    assert strip_html(html) == "### ذكر من قال ذلك:\n\nحدثنا."
+def test_heading_is_atx_at_its_level():
+    html = "<h3>ذكر <span>من</span> قال ذلك:</h3><p>حدثنا.</p><h2>باب</h2>"
+    assert md(html) == "### ذكر من قال ذلك:\n\nحدثنا.\n\n## باب"
 
 
-def test_inline_tags_dropped_without_gluing_words():
-    html = '<p><span class="brown">{15}</span>ثم أخبر <b>عن</b> &quot;هذا&quot;</p>'
-    assert strip_html(html) == '{15} ثم أخبر عن "هذا"'
+def test_bold_kept():
+    assert md("<p>قوله: <b>الحمد لله</b> أي</p>") == "قوله: **الحمد لله** أي"
+
+
+def test_spans_do_not_glue_words():
+    html = '<p><span class="brown">{15}</span>ثم أخبر عن &quot;هذا&quot;</p>'
+    assert md(html) == '{15} ثم أخبر عن "هذا"'
 
 
 def test_no_space_before_punctuation():
-    assert strip_html("<p><span>كذا</span>، وقال <b>كذا</b>.</p>") == "كذا، وقال كذا."
+    assert md("<p><span>كذا</span>، وقال <span>كذا</span>.</p>") == "كذا، وقال كذا."
+
+
+def test_nothing_escaped():
+    assert md("<p>a * b _c_ # d</p>") == "a * b _c_ # d"
 
 
 def test_empty_blocks_dropped():
-    assert strip_html("<p></p><div> </div><p>نص</p><h3></h3>") == "نص"
+    assert md("<p></p><div> </div><p>نص</p><h3></h3><p><b> </b></p>") == "نص"
 
 
-def test_clean_source_removes_footnotes_before_tags():
-    html = "<p>نص [[حاشية <b>فيها</b> وسم]] باق.</p><p>آخر.</p>"
-    assert clean_source(html) == "نص باق.\n\nآخر."
+def test_entry_to_markdown_uses_the_tafsir_converter():
+    entry = TafsirEntry(
+        source="t", text="<p>أ [[ح]]</p><p><b>ب</b></p>", group_key="1:1", ayah_keys=("1:1",)
+    )
+    assert entry.to_markdown() == "أ [[ح]]\n\n**ب**"
+    assert entry.to_markdown(strip_footnotes=True) == "أ\n\n**ب**"
 
 
-def test_clean_source_without_html_still_removes_footnotes():
-    assert clean_source("<p>نص [[حاشية]]</p>", html_enabled=False) == "<p>نص  </p>"
+def test_build_passages_gives_markdown_without_footnotes():
+    collection = AyahCollection()
+    collection.add_tafsir("t", "<p>أول [[حاشية]].</p><h3>باب</h3><p>ثان.</p>", "1:1")
+    (passage,) = build_passages(collection, "t")
+    assert passage.text == "أول.\n\n### باب\n\nثان."
 
 
 # --- chunk boundaries and the export join -----------------------------------
@@ -99,16 +129,15 @@ def test_join_uses_space_inside_a_paragraph():
 def test_join_skips_empty_translations_but_keeps_the_break():
     chunks = [
         _chunk(0, "أول.\n\n", "One."),
-        _chunk(1, "وسط.\n\n", "  "),
+        _chunk(1, "وسط.", "  "),
         _chunk(2, "آخر.", "Three."),
     ]
     assert join_translation(chunks) == "One.\n\nThree."
 
 
-def test_chunks_of_cleaned_text_end_on_paragraphs():
+def test_chunks_of_converted_text_end_on_paragraphs():
     paragraph = "هذه جملة عربية طويلة بعض الشيء. " * 12
-    html = "".join(f"<p>{paragraph}</p>" for _ in range(4))
-    text = clean_source(html)
+    text = md("".join(f"<p>{paragraph}</p>" for _ in range(4)))
     pieces = DocumentChunker(ChunkerConfig(chunk_chars=900)).split(text)
     assert "".join(pieces) == text
     assert all(p.endswith("\n\n") for p in pieces[:-1])

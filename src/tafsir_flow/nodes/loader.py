@@ -35,11 +35,7 @@ class SourceLoaderNode(AsyncNode):
 
     async def post_async(self, shared: dict, _, exec_res) -> str:
         collection, source_name = exec_res
-        passages = build_passages(
-            collection,
-            source_name,
-            strip_html_enabled=self.settings.hygiene.strip_html,
-        )
+        passages = build_passages(collection, source_name)
         limit = self.settings.loader.limit
         if limit is not None:
             passages = passages[:limit]

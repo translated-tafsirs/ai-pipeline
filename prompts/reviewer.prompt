@@ -39,5 +39,5 @@ Context: the passage comments on Quran {{ entry.context_ref }}.
 {% endfor %}
 </problems>
 
-Return ONLY the corrected full translation, no commentary. Keep its paragraph breaks
-(blank lines) and "### " headings where they are.
+Return ONLY the corrected full translation, no commentary. Keep its Markdown as it is:
+paragraph breaks (blank lines), "#" headings and **bold**.

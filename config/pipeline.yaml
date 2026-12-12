@@ -11,12 +11,6 @@ loader:
   # Debug: first N passages only (null = all). CLI --limit overrides.
   limit: null
 
-hygiene:
-  # Editors' [[...]] footnotes are always removed. With strip_html, the QUL
-  # HTML becomes paragraphs (blank lines) and "### " headings; the export
-  # keeps that paragraph structure.
-  strip_html: true
-
 chunker:
   # Chonkie RecursiveChunker with Arabic-aware sentence rules.
   chunk_chars: 900      # max characters per chunk

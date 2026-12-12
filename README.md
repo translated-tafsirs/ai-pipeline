@@ -122,12 +122,14 @@ the cache and how many calls were actually made.
 
 ## 5. The design decisions that matter
 
-**Clean source, kept paragraphs.** `documents.py` first removes the
-editors' `[[...]]` footnotes (manuscript variants, hadith references; about
-65k across the QUL tafsirs). It then turns the QUL HTML into paragraphs
-separated by blank lines, with `### ` headings for `<h3>`. Hard line wraps
-inside a paragraph (as-Saadi) become spaces. Single brackets such as
-`[الْحَدِيثِ]` are the editor's insertions into the text itself, so they stay.
+**Markdown source, kept paragraphs.** The loader asks each QUL entry for
+`to_markdown()`, which runs our markdownify converter (`markdown.py`, a
+`MarkdownConverter` subclass). It removes the editors' `[[...]]` footnotes
+(manuscript variants, hadith references; about 65k across the QUL tafsirs),
+writes paragraphs separated by blank lines, `#` headings and `**bold**`, and
+escapes nothing. In as-Saadi an indented line break continues the sentence
+and a flush one starts a paragraph. Single brackets such as `[الْحَدِيثِ]`
+are the editor's insertions into the text itself, so they stay.
 
 **Chonkie for chunking.** `services/chunking.py` wraps Chonkie's
 `RecursiveChunker` with Arabic-aware rules (paragraphs → sentences including
@@ -190,7 +192,7 @@ and cache hits per step), `glossary/<language>.json`, and `checkpoint/`
 
 | File | Controls |
 |---|---|
-| `config/pipeline.yaml` | loader paths, HTML hygiene, chunk budget, glossary file and batch size, loop cap, checkpointing, LLM concurrency, output |
+| `config/pipeline.yaml` | loader paths, chunk budget, glossary file and batch size, loop cap, checkpointing, LLM concurrency, output |
 | `config/llm.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
 | `profiles/<code>.yaml` | target-language style sheet: register, audience, honorifics, transliteration, verse-reference style |
 | `prompts/*.prompt` | one file per LLM step: YAML frontmatter (logical model, temperature, `response_model`) + Jinja2 body |
