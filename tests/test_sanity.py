@@ -129,3 +129,10 @@ def test_terminology_check_leaves_a_term_the_translator_marked_uncertain():
     other = Uncertainty(arabic="من باب الملك", rendering="kingship",
                         reason="الملك may be kingship or possession")
     assert [p.kind for p in problems(chunk([other]))] == ["terminology"]
+
+
+def test_meaning_in_parentheses_after_a_word_is_a_problem():
+    glossed = "Muhammed dedi ki: *gışâve* (perde), yani örtü."
+    assert _kinds(sanity_problems(_chunk(ARABIC, glossed))) == [("style", "major")]
+    assert sanity_problems(_chunk(ARABIC, "Muhammed dedi ki: *gışâve*, yani örtü.")) == []
+    assert sanity_problems(_chunk(ARABIC, "He said: *alif lām mīm* (fol. 4) and more.")) == []

@@ -200,6 +200,7 @@ broken rather than merely imperfect:
 | empty translation | major |
 | prompt text leaked into the output (`<tafsir>`, `# Translation Instructions`, ...) | major |
 | source has 3+ paragraphs, translation has 1 (paragraphs collapsed) | major |
+| a word followed by its meaning in parentheses (`*gışâve* (perde)`), which the profiles forbid | major |
 | different number of headings | minor |
 
 There is deliberately **no length-ratio check**: how long a translation
@@ -438,7 +439,8 @@ literally cannot return the wrong shape.
   البصري and added the nisba to every al-Hasan), and close occurrences
   share one place; a term's sense that copies a longer term's translation
   dropped; terms decided to need no fixed translation kept as ignored
-  (they were asked about again on every resume).
+  (they were asked about again on every resume); a sanity check for a
+  word's meaning in parentheses, which the critic did not catch.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

@@ -192,6 +192,10 @@ _LEAK_MARKERS = (
 )
 _PARAGRAPH_SPLIT = re.compile(r"\n\s*\n")
 _HEADING = re.compile(r"(?m)^#{1,6} ")
+# An italic word with its meaning in parentheses: *gışâve* (perde). The
+# profiles forbid parentheses after words; a folio mark like (fol. 4) has
+# digits and is left alone.
+_PARENTHESIZED_GLOSS = re.compile(r"\*[^*\n]+\*\s*\((?=[^()\d\n]*\))[^()\n]{1,60}\)")
 
 
 def _paragraphs(text: str) -> int:
@@ -228,6 +232,16 @@ def sanity_problems(chunk: Chunk) -> list[Problem]:
             "major", "structure",
             f"The source has {source_paragraphs} paragraphs but the translation is one "
             "block; keep the blank lines between paragraphs.",
+        ))
+
+    glosses = [m.group(0) for m in _PARENTHESIZED_GLOSS.finditer(translation)]
+    if glosses:
+        found.append(problem(
+            "major", "style",
+            "A word is followed by its meaning in parentheses ("
+            + "; ".join(glosses[:3])
+            + "); write the meaning in the sentence instead, without parentheses.",
+            glosses[0],
         ))
 
     source_headings = len(_HEADING.findall(chunk.text))
