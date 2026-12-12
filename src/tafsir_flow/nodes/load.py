@@ -4,7 +4,7 @@ ROLE      Load the tafsir (and optionally the Quran script) through the
           vendored QUL utility, then build clean Passage documents.
 READS     (nothing — entry point)
 WRITES    COLLECTION, SOURCE_NAME, PASSAGES
-DEGRADED  none — always runs; script file is optional by design.
+NOTE      The Quran script file is optional.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 from loguru import logger
 from pocketflow import AsyncNode
 
-from tafsir_flow.documents import build_passages
+from tafsir_flow.passages import build_passages
 from tafsir_flow.qul_tafsir import AyahCollection
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store

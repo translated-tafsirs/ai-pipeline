@@ -24,10 +24,10 @@ import pytest
 
 from tafsir_flow.cache import CachingLLM, ResultCache, read_records
 from tafsir_flow.flow import run_pipeline
+from tafsir_flow.llm import EchoLLM
 from tafsir_flow.nodes._batch import StepFailed
+from tafsir_flow.prompts import PromptLibrary, PromptSpec
 from tafsir_flow.schemas import Critique, Glossary, TafsirTranslation
-from tafsir_flow.services.llm import LLMService
-from tafsir_flow.services.prompts import PromptLibrary, PromptSpec
 from tafsir_flow.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,7 +38,7 @@ class CountingLLM:
     directly assertable) and an optional per-chunk failure switch."""
 
     def __init__(self, fail_on: str | None = None) -> None:
-        self._inner = LLMService(echo=True)
+        self._inner = EchoLLM()
         self.fail_on = fail_on
         self.counts = {"glossary": 0, "translator": 0, "critic": 0, "reviewer": 0}
         self.translated: list[str] = []
@@ -176,21 +176,21 @@ def test_hard_kill_mid_translation_then_resume(settings, prompts, profile, tmp_p
         "import asyncio, os\n"
         "from pathlib import Path\n"
         "from tafsir_flow.flow import run_pipeline\n"
-        "from tafsir_flow.services.llm import LLMService\n"
-        "from tafsir_flow.services.prompts import PromptLibrary\n"
+        "from tafsir_flow.llm import EchoLLM\n"
+        "from tafsir_flow.prompts import PromptLibrary\n"
         "from tafsir_flow.settings import TafsirFlowSettings, load_profile\n"
         f"root = Path({str(ROOT)!r})\n"
         "cfg = TafsirFlowSettings.load(root / 'config' / 'pipeline.yaml', root=root)\n"
         f"cfg.output.dir = Path({str(settings.output.dir)!r})\n"
         "cfg.llm.max_concurrency = 1\n"
         f"records = Path({str(records)!r})\n"
-        "class Killer(LLMService):\n"
+        "class Killer(EchoLLM):\n"
         "    async def structured(self, spec, prompt, model):\n"
         "        if spec.name == 'translator' and records.exists() \\\n"
         "                and len(records.read_text('utf-8').splitlines()) >= 2:\n"
         "            os._exit(9)\n"
         "        return await super().structured(spec, prompt, model)\n"
-        "asyncio.run(run_pipeline(cfg, Killer(echo=True), PromptLibrary(root / 'prompts'),\n"
+        "asyncio.run(run_pipeline(cfg, Killer(), PromptLibrary(root / 'prompts'),\n"
         "                         load_profile(root / 'profiles', 'en')))\n",
         encoding="utf-8",
     )

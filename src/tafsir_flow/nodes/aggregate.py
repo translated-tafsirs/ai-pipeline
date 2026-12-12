@@ -13,7 +13,6 @@ ROLE      Merge + dedupe problems, count the round. There is no cap on
 READS     PROBLEMS (critic/terminology/numbers), ITER, review.max_iterations
 WRITES    LAST_PROBLEMS (all problems of this round; after "done" these are
           the problems still open), ITER (incremented when a fix round starts)
-DEGRADED  none — pure logic.
 """
 
 from __future__ import annotations

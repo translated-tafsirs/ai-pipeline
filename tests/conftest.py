@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from tafsir_flow.services.chunking import DocumentChunker
-from tafsir_flow.services.llm import LLMService
-from tafsir_flow.services.prompts import PromptLibrary
+from tafsir_flow.chunking import DocumentChunker
+from tafsir_flow.llm import EchoLLM
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.settings import (
     ChunkerConfig,
     TafsirFlowSettings,
@@ -46,8 +46,8 @@ def settings(tmp_path) -> TafsirFlowSettings:
 
 
 @pytest.fixture
-def echo_llm() -> LLMService:
-    return LLMService(echo=True)
+def echo_llm() -> EchoLLM:
+    return EchoLLM()
 
 
 @pytest.fixture

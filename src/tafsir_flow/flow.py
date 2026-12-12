@@ -10,8 +10,6 @@ Graph (single linear pass + one review cycle)::
       |  "default"
     GlossaryNode                find + translate terms (LLM, per batch);
       |  "default"              adds new terms to the glossary FILE
-    NumberSourceNode            snapshot source numbers (pure code)
-      |  "default"
     TranslatorNode              translate every chunk (LLM, glossary-first)
       |  "default"
     CriticNode                  critique every translated chunk (LLM)
@@ -45,16 +43,15 @@ from pocketflow import AsyncFlow
 
 from tafsir_flow.cache import CachingLLM, ResultCache
 from tafsir_flow.nodes.aggregate import AggregatorNode
-from tafsir_flow.nodes.checks import NumbersCheckNode, TerminologyCheckNode
-from tafsir_flow.nodes.chunker_node import ChunkerNode
-from tafsir_flow.nodes.critic import CriticNode
+from tafsir_flow.nodes.check import NumbersCheckNode, TerminologyCheckNode
+from tafsir_flow.nodes.chunk import ChunkerNode
+from tafsir_flow.nodes.critique import CriticNode
 from tafsir_flow.nodes.export import ExporterNode
 from tafsir_flow.nodes.glossary import GlossaryNode
-from tafsir_flow.nodes.loader import SourceLoaderNode
-from tafsir_flow.nodes.numbers_node import NumberSourceNode
+from tafsir_flow.nodes.load import SourceLoaderNode
 from tafsir_flow.nodes.review import ReviewerNode
 from tafsir_flow.nodes.translate import TranslatorNode
-from tafsir_flow.services.prompts import PromptLibrary
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.settings import TafsirFlowSettings, load_source_profile
 
 
@@ -71,7 +68,6 @@ def build_flow(
     loader = SourceLoaderNode(settings)
     chunker = ChunkerNode(settings)
     glossary = GlossaryNode(llm, prompts, profile, source, settings)
-    numbers_source = NumberSourceNode()
     translator = TranslatorNode(llm, prompts, profile, source, concurrency)
     critic = CriticNode(llm, prompts, profile, source, concurrency)
     check_terms = TerminologyCheckNode()
@@ -82,8 +78,7 @@ def build_flow(
 
     loader - "default" >> chunker
     chunker - "default" >> glossary
-    glossary - "default" >> numbers_source
-    numbers_source - "default" >> translator
+    glossary - "default" >> translator
     translator - "default" >> critic
     critic - "default" >> check_terms
     check_terms - "default" >> check_numbers

@@ -13,7 +13,6 @@ READS     COLLECTION, PASSAGES, CHUNKS_BY_ID, ITER, LAST_PROBLEMS,
           GLOSSARY*, SOURCE_NAME
 WRITES    output/<translated_source_name>.json, output/<...>_review.json,
           output/run_report.json, RUN_REPORT
-DEGRADED  none — export always runs; the report records echo mode.
 
 The report's ``llm`` section shows, per step, how many results came from
 the cache and how many LLM calls were actually made in this run.
@@ -27,7 +26,7 @@ from dataclasses import asdict, dataclass, field
 from loguru import logger
 from pocketflow import AsyncNode
 
-from tafsir_flow.documents import join_translation
+from tafsir_flow.passages import join_translation
 from tafsir_flow.qul_tafsir import AyahCollection
 from tafsir_flow.schemas import Chunk, Passage, Problem
 from tafsir_flow.settings import TafsirFlowSettings

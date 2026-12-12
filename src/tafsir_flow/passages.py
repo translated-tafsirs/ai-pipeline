@@ -12,8 +12,7 @@ Source text is Markdown from ``TafsirEntry.to_markdown`` (see
 from __future__ import annotations
 
 from tafsir_flow.qul_tafsir import AyahCollection
-
-from .schemas import Chunk, Passage
+from tafsir_flow.schemas import Chunk, Passage
 
 
 def build_passages(collection: AyahCollection, source_name: str) -> list[Passage]:

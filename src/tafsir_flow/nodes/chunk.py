@@ -6,8 +6,7 @@ ROLE      Split each passage with the chunking service (Chonkie, Arabic-
           self-contained.
 READS     PASSAGES
 WRITES    CHUNKS, CHUNKS_BY_ID
-DEGRADED  none — chunking is pure code (chonkie). Deterministic, so a
-          rerun produces the same chunks and the result cache matches them.
+NOTE      Deterministic, so a rerun produces the same chunks and the result cache matches them.
 """
 
 from __future__ import annotations
@@ -16,8 +15,8 @@ import asyncio
 
 from pocketflow import AsyncParallelBatchNode
 
+from tafsir_flow.chunking import DocumentChunker
 from tafsir_flow.schemas import Chunk, Passage
-from tafsir_flow.services.chunking import DocumentChunker
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
 

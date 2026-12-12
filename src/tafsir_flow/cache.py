@@ -68,7 +68,7 @@ from typing import Any, TypeVar
 from loguru import logger
 from pydantic import BaseModel, ValidationError
 
-from tafsir_flow.services.prompts import PromptSpec
+from tafsir_flow.prompts import PromptSpec
 
 T = TypeVar("T", bound=BaseModel)
 

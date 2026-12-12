@@ -7,7 +7,7 @@ ROLE      One critique call per chunk. The critic must quote the exact
 READS     CHUNKS (text + current translation), GLOSSARY
 WRITES    PROBLEMS["critic"] (list[Problem], rebuilt each round)
 PROMPT    prompts/critic.prompt (response: Critique)
-DEGRADED  Echo mode returns an empty critique -> the loop ends after one
+DRY RUN   Echo mode returns an empty critique -> the loop ends after one
           round with zero problems (by design; see README).
 
 COST      The critic runs on every chunk each round, but a chunk the
@@ -20,10 +20,10 @@ from __future__ import annotations
 
 from pocketflow import AsyncNode
 
-from tafsir_flow.glossary import GlossaryFile
+from tafsir_flow.glossary_file import GlossaryFile
 from tafsir_flow.nodes._batch import run_isolated
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Critique, Problem
-from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.store import Store
 
 

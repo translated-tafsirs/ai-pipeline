@@ -22,8 +22,8 @@ from dotenv import load_dotenv
 from loguru import logger
 
 from tafsir_flow.flow import run_pipeline
-from tafsir_flow.services.llm import LLMService
-from tafsir_flow.services.prompts import PromptLibrary
+from tafsir_flow.llm import EchoLLM, LLMService
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.settings import TafsirFlowSettings, load_profile
 
 
@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
 
     profile = load_profile(settings.root / "profiles", settings.profile)
 
-    llm = LLMService.from_config(settings.llm.config_path, echo=args.dry_run)
+    llm = EchoLLM() if args.dry_run else LLMService.from_config(settings.llm.config_path)
     prompts = PromptLibrary(settings.root / "prompts")
 
     if args.dry_run:

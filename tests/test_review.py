@@ -7,9 +7,9 @@ import json
 from pathlib import Path
 
 from tafsir_flow.flow import run_pipeline
+from tafsir_flow.llm import EchoLLM
 from tafsir_flow.nodes.aggregate import AggregatorNode
 from tafsir_flow.schemas import Critique, Problem, ProblemDraft, TafsirTranslation, Uncertainty
-from tafsir_flow.services.llm import LLMService
 from tafsir_flow.settings import ReviewConfig
 from tafsir_flow.store import Store
 
@@ -19,11 +19,11 @@ def _review(shared: dict) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["passages"]
 
 
-class UncertainLLM(LLMService):
+class UncertainLLM(EchoLLM):
     """Echo LLM whose translator reports one uncertainty on the first chunk."""
 
     def __init__(self) -> None:
-        super().__init__(echo=True)
+        super().__init__()
         self.translations = 0
 
     async def structured(self, spec, prompt, response_model):
@@ -40,11 +40,11 @@ class UncertainLLM(LLMService):
         return result
 
 
-class AlwaysCriticalLLM(LLMService):
+class AlwaysCriticalLLM(EchoLLM):
     """Echo LLM whose critic reports the same problem on every chunk, every round."""
 
     def __init__(self, severity: str) -> None:
-        super().__init__(echo=True)
+        super().__init__()
         self.severity = severity
 
     async def structured(self, spec, prompt, response_model):

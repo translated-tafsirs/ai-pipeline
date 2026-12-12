@@ -1,6 +1,6 @@
 """Number facts + source/translation comparison."""
 
-from tafsir_flow.numbers import NumberFacts, compare_numbers
+from tafsir_flow.nodes.check import NumberFacts, compare_numbers
 
 
 def test_matching_text_has_no_problems():

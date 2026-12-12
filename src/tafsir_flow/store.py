@@ -18,7 +18,6 @@ CHUNKS_BY_ID           chunker             dict[str, Chunk] (same objects)
 GLOSSARY               GlossaryNode        glossary.GlossaryFile
 GLOSSARY_ADDED         GlossaryNode        int  (terms added by this run)
 GLOSSARY_PATH          GlossaryNode        str  (the glossary file)
-SOURCE_NUMBERS         NumberSourceNode    dict[chunk_id, NumberFacts]
 PROBLEMS               critic / checks     dict[bucket, list[Problem]]
                                            buckets: "critic" | "terminology" | "numbers"
 ITER                   aggregator          int  (completed review rounds)
@@ -51,7 +50,6 @@ class Store:
     GLOSSARY_PATH = "glossary_path"    # str
 
     # -- number checking ---------------------------------------------------
-    SOURCE_NUMBERS = "source_numbers"  # dict[chunk_id, NumberFacts]
 
     # -- review loop -------------------------------------------------------
     PROBLEMS = "problems"              # dict[bucket, list[Problem]]

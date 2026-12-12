@@ -15,7 +15,7 @@ missing context variable is a hard error — never a silent empty string
 in a prompt that costs money.
 
 This module knows nothing about Pocket Flow or the LLM; nodes call
-``prompts.render(...)`` and hand the result to ``services/llm.py``.
+``prompts.render(...)`` and hand the result to ``llm.py``.
 """
 
 from __future__ import annotations

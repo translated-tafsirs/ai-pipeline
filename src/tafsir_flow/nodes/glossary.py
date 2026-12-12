@@ -10,7 +10,7 @@ READS     CHUNKS, SOURCE_NAME, the glossary file
 WRITES    GLOSSARY (glossary.GlossaryFile), GLOSSARY_ADDED (int),
           the glossary file (<output>/glossary/<language>.json)
 PROMPT    prompts/glossary.prompt (response: Glossary)
-DEGRADED  Echo mode finds no terms; the glossary file is still read and used.
+DRY RUN   Echo mode finds no terms; the glossary file is still read and used.
 
 KNOWN TERMS
     Each call is shown the glossary entries that already occur in its
@@ -27,10 +27,10 @@ from dataclasses import dataclass
 from loguru import logger
 from pocketflow import AsyncNode
 
-from tafsir_flow.glossary import GlossaryFile
+from tafsir_flow.glossary_file import GlossaryFile
 from tafsir_flow.nodes._batch import run_isolated
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Glossary, TermPair
-from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
 

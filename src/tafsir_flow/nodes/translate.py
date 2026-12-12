@@ -7,7 +7,7 @@ ROLE      Translate every chunk. The prompt carries the language profile,
 READS     CHUNKS, GLOSSARY
 WRITES    chunks' translation field
 PROMPT    prompts/translator.prompt (response: TafsirTranslation)
-DEGRADED  In echo mode the "translation" is the source text itself.
+DRY RUN   In echo mode the "translation" is the source text itself.
 
 RESUME    Nothing to do here: the result cache (cache.py) answers every
           chunk whose prompt is unchanged. A chunk is re-translated only
@@ -19,10 +19,10 @@ from __future__ import annotations
 
 from pocketflow import AsyncNode
 
-from tafsir_flow.glossary import GlossaryFile
+from tafsir_flow.glossary_file import GlossaryFile
 from tafsir_flow.nodes._batch import run_isolated
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, TafsirTranslation
-from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.store import Store
 
 

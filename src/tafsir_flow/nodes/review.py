@@ -7,7 +7,7 @@ ROLE      For every chunk that has problems, one revision call. The prompt
 READS     LAST_PROBLEMS, CHUNKS_BY_ID, GLOSSARY
 WRITES    revised translations into chunks' translation field
 PROMPT    prompts/reviewer.prompt (free-text output, no response model)
-DEGRADED  Echo mode returns the current translation unchanged.
+DRY RUN   Echo mode returns the current translation unchanged.
 LOOP      Always returns "recheck" -> back to the critic. The Aggregator
           owns the stopping rule, not this node.
 
@@ -19,10 +19,10 @@ from __future__ import annotations
 
 from pocketflow import AsyncNode
 
-from tafsir_flow.glossary import GlossaryFile
+from tafsir_flow.glossary_file import GlossaryFile
 from tafsir_flow.nodes._batch import run_isolated
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Problem
-from tafsir_flow.services.prompts import PromptLibrary
 from tafsir_flow.store import Store
 
 

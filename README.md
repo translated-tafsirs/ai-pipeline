@@ -9,7 +9,7 @@ so an interrupted or re-configured run never pays twice for the same work.
 
 ```
 load → chunk → glossary (find + translate terms, saved to a file)
-     → snapshot numbers → translate → critique
+     → translate → critique
      → terminology check → number check
      → aggregate ──fix──▶ review ──recheck──▶ critique   (loop, max_iterations rounds)
                 └──done──▶ export (QUL grouped JSON + review list + run report)
@@ -23,12 +23,12 @@ There are three layers, and they only meet in `flow.py`:
 
 | Layer | Where | Knows about | Never touches |
 |---|---|---|---|
-| **Services** | `src/tafsir_flow/services/` | the outside world: LLMs, Chonkie, prompt files | the graph engine |
-| **Nodes** | `src/tafsir_flow/nodes/` | one step each: read store → work → write store | each other |
+| **Libraries** | `src/tafsir_flow/*.py` | models (`llm.py`), prompts, saved results (`cache.py`), the glossary file, HTML → Markdown, passages, chunking, Arabic text helpers | the graph engine |
+| **Nodes** | `src/tafsir_flow/nodes/` | one step each, file named after the step (`load`, `chunk`, `glossary`, `translate`, `critique`, `check`, `aggregate`, `review`, `export`): read store → work → write store | each other |
 | **Graph** | `flow.py` | which node follows which | how nodes work |
 
 Every node file opens with a header documenting its **ROLE / READS / WRITES /
-PROMPT / DEGRADED** behavior. `store.py` is the contract sheet: every shared
+PROMPT** (and **DRY RUN**: what it does with the offline `EchoLLM`). `store.py` is the contract sheet: every shared
 key, who writes it, who reads it.
 
 If you read `flow.py` + `store.py`, you know the whole system's shape; each
@@ -44,7 +44,6 @@ Nodes never call each other; they exchange data through one dict (`shared`).
 | `SourceLoaderNode` | `passages` | `list[Passage]` | chunker, exporter |
 | `ChunkerNode` | `chunks`, `chunks_by_id` | `list[Chunk]` | everything downstream |
 | `GlossaryNode` | `glossary` | `GlossaryFile` | translator, critic, reviewer, terminology check |
-| `NumberSourceNode` | `source_numbers` | `dict[chunk_id, NumberFacts]` | number check |
 | `TranslatorNode` / `ReviewerNode` | (mutate the chunks) | translation per chunk | critic, checks, exporter |
 | `CriticNode` | `problems["critic"]` | `list[Problem]` | aggregator |
 | `TerminologyCheckNode` | `problems["terminology"]` | `list[Problem]` | aggregator |
@@ -58,7 +57,7 @@ Nodes never call each other; they exchange data through one dict (`shared`).
 
 The store is never saved; resuming works through the result cache (§4).
 
-## 3. The glossary (`glossary.py`, `nodes/glossary.py`)
+## 3. The glossary (`glossary_file.py`, `nodes/glossary.py`)
 
 One LLM call per **batch** of chunks (consecutive chunks of one passage, up
 to `glossary.batch_chars`, 10,500 by default) both *finds* the significant
@@ -131,7 +130,7 @@ escapes nothing. In as-Saadi an indented line break continues the sentence
 and a flush one starts a paragraph. Single brackets such as `[الْحَدِيثِ]`
 are the editor's insertions into the text itself, so they stay.
 
-**Chonkie for chunking.** `services/chunking.py` wraps Chonkie's
+**Chonkie for chunking.** `chunking.py` wraps Chonkie's
 `RecursiveChunker` with Arabic-aware rules (paragraphs → sentences including
 `؟` `؛` → clauses → words). Chunks fit a character budget *and* end at
 paragraph or sentence boundaries. The exporter re-joins them with a blank
@@ -143,8 +142,8 @@ chunk is translated, and its relevant entries are injected into the
 translator, critic, and reviewer prompts. This is what keeps terminology
 consistent across chunks and across books.
 
-**Deterministic verification.** Numbers (`numbers.py`) and terminology
-(`nodes/checks.py`) are checked by pure code, not by an LLM: verse references
+**Deterministic verification.** Numbers and terminology
+(`nodes/check.py`) are checked by pure code, not by an LLM: verse references
 as multisets, digits compared by value across Arabic-Indic/Persian/ASCII
 orthographies, glossary coverage via normalized substring matching. The LLM
 critic adds judgment (faithfulness, register, honorifics); these checks add
@@ -157,7 +156,7 @@ never decides to stop. Every action string a node returns must have a
 successor registered in `flow.py` (the graph engine only *warns* about
 missing ones and quietly ends).
 
-**Degraded modes, stated honestly.** `--dry-run` runs an echo LLM: the
+**Dry run, stated honestly.** `--dry-run` uses `EchoLLM` (`llm.py`): the
 "translation" is the source text, the glossary step finds no terms, the
 critic always finds nothing, the reviewer keeps the text unchanged. That
 exercises the whole graph, the QUL round trip, the cache, and the number

@@ -28,7 +28,7 @@ class LoaderConfig(BaseModel):
 
 
 class ChunkerConfig(BaseModel):
-    """How a passage is split into LLM-budget chunks (services/chunking.py).
+    """How a passage is split into LLM-budget chunks (chunking.py).
 
     Chonkie ``RecursiveChunker`` with Arabic-aware sentence rules.
     """
@@ -38,7 +38,7 @@ class ChunkerConfig(BaseModel):
 
 
 class GlossaryConfig(BaseModel):
-    """The persistent glossary (glossary.py, nodes/glossary.py).
+    """The persistent glossary (glossary_file.py, nodes/glossary.py).
 
     One LLM call per batch of chunks both finds the terms and translates
     them; new terms are added to a JSON file that every run reads first.
@@ -67,7 +67,7 @@ class CheckpointConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
-    """LiteLLM router config (services/llm.py). Logical names in llm.yaml."""
+    """LiteLLM router config (llm.py). Logical names in llm.yaml."""
 
     config_path: Path = Path("config/llm.yaml")
     # at most this many LLM calls in flight at once (rate limits)

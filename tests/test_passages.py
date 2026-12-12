@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from tafsir_flow.documents import build_passages, join_translation
+from tafsir_flow.chunking import DocumentChunker
 from tafsir_flow.markdown import markdownify, remove_footnotes
+from tafsir_flow.passages import build_passages, join_translation
 from tafsir_flow.qul_tafsir import AyahCollection, TafsirEntry
 from tafsir_flow.schemas import Chunk
-from tafsir_flow.services.chunking import DocumentChunker
 from tafsir_flow.settings import ChunkerConfig
 
 

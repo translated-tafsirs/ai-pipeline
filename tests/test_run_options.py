@@ -11,8 +11,8 @@ import pytest
 
 from tafsir_flow.cli import main
 from tafsir_flow.flow import run_pipeline
-from tafsir_flow.services.llm import LLMService, TruncatedResponse
-from tafsir_flow.services.prompts import PromptSpec
+from tafsir_flow.llm import LLMService, TruncatedResponse
+from tafsir_flow.prompts import PromptSpec
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
 
@@ -54,8 +54,7 @@ def _fake_reply(text: str, finish_reason: str):
     async def acompletion(**_):
         return SimpleNamespace(choices=[choice])
 
-    llm = LLMService(echo=True)
-    llm.echo = False
+    llm = object.__new__(LLMService)  # skip building a real router
     llm._router = SimpleNamespace(acompletion=acompletion)
     return llm
 

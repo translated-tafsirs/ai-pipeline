@@ -13,8 +13,8 @@ import json
 from pathlib import Path
 
 from tafsir_flow.flow import run_pipeline
+from tafsir_flow.llm import EchoLLM
 from tafsir_flow.schemas import Critique, ProblemDraft
-from tafsir_flow.services.llm import LLMService
 from tafsir_flow.store import Store
 
 
@@ -66,12 +66,12 @@ def test_end_to_end_dry_run(settings, echo_llm, prompts, profile):
     assert (settings.output.dir / "run_report.json").exists()
 
 
-class OnceCriticalLLM(LLMService):
+class OnceCriticalLLM(EchoLLM):
     """Echo LLM whose critic reports one problem, then goes silent; the
     reviewer really changes the text (so the recheck has new inputs)."""
 
     def __init__(self) -> None:
-        super().__init__(echo=True)
+        super().__init__()
         self.critique_calls = 0
         self.review_calls = 0
 

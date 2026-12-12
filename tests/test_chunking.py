@@ -1,6 +1,6 @@
 """Chunking: chonkie with Arabic-aware rules."""
 
-from tafsir_flow.services.chunking import DocumentChunker
+from tafsir_flow.chunking import DocumentChunker
 from tafsir_flow.settings import ChunkerConfig
 
 

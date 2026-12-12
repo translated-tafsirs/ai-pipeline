@@ -9,10 +9,10 @@ import json
 import pytest
 
 from tafsir_flow.flow import run_pipeline
-from tafsir_flow.glossary import GlossaryError, GlossaryFile
+from tafsir_flow.glossary_file import GlossaryError, GlossaryFile
+from tafsir_flow.llm import EchoLLM, _tafsir_source
 from tafsir_flow.nodes.glossary import make_batches
 from tafsir_flow.schemas import Chunk, Glossary, TafsirTranslation, TermPair
-from tafsir_flow.services.llm import LLMService, _tafsir_source
 from tafsir_flow.store import Store
 
 # ------------------------------------------------------------ the file
@@ -109,11 +109,11 @@ TERMS = {
 }
 
 
-class TermLLM(LLMService):
+class TermLLM(EchoLLM):
     """Echo LLM whose glossary step 'finds' the TERMS present in its batch."""
 
     def __init__(self) -> None:
-        super().__init__(echo=True)
+        super().__init__()
         self.glossary_calls = 0
         self.translator_prompts: list[str] = []
 
