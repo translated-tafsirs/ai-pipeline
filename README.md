@@ -168,10 +168,7 @@ broken rather than merely imperfect:
 | prompt text leaked into the output (`<tafsir>`, `# Translation Instructions`, ...) | major |
 | source has 3+ paragraphs, translation has 1 (paragraphs collapsed) | major |
 | different number of headings | minor |
-| translation (200+ characters) is not in the target language — detected with [lingua](https://github.com/pemistahl/lingua-py), which knows 75 languages | major |
 
-The language check is off in a dry run (the echo "translation" is Arabic),
-and skipped with a warning when lingua does not know the profile's `code`.
 There is deliberately **no length-ratio check**: how long a translation
 should be differs by language and by passage, and without real translations
 to calibrate on it would flag good text.
@@ -319,7 +316,7 @@ literally cannot return the wrong shape.
   rewrite it for that language. Nothing else in the pipeline assumes
   English:
   * `code` must be an ISO 639-1 code (`zh`, `ur`, `fr`, `pt-BR`): it names
-    the glossary file and tells the language check what to expect.
+    the glossary and output files.
   * Every key of `en.yaml` is required; a missing one is an error at start,
     listing what is missing.
   * Chunk translations are joined with a space, or with none between
@@ -366,12 +363,13 @@ literally cannot return the wrong shape.
   source's shape (`[al-Ḥijr: 87]`); translator uncertainties and a
   `<name>_review.json` of passages to check; truncated responses detected;
   output name configurable (`--output-name`); sanity checks (empty, leaked
-  prompt text, collapsed paragraphs, headings, wrong language via lingua);
+  prompt text, collapsed paragraphs, headings);
   chunk translations joined without spaces for Chinese/Japanese; profiles
   validated at load; glossary terms found by lemma (CAMeL Tools) instead of
   substring, longest term winning where terms overlap. Then: a versioned
   review file; a Turkish profile; "Allah" and transliteration rules in the
-  English profile; a stricter glossary prompt; Claude (Haiku 5.5) config
+  English profile; the lingua language check removed (it misread
+  transliterated English as Tagalog); a stricter glossary prompt; Claude (Haiku 5.5) config
   for a demo run, with `structured_mode` (tools or JSON) per model.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through

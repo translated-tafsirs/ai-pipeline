@@ -28,9 +28,10 @@ things in one pass:
    term only in some contexts (القراءة: "reading" in general, a "variant
    reading" only in qirāʾāt), give the general meaning and put the special
    sense in the note, or leave the word out. Prefer the established
-   Islamic-studies rendering; transliterate proper names
-   ({{ profile.transliteration }}). A term that contains a term already in
-   the glossary must use that term's translation. Add a short note only
+   Islamic-studies rendering. Spell proper names, and the few terms kept
+   untranslated, as follows: {{ profile.transliteration }}
+   A term that contains a term already in the glossary must use that
+   term's translation. Add a short note only
    when the choice is genuinely ambiguous.
 
 The source is {{ source.name }}: {{ source.register }}

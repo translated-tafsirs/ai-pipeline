@@ -9,11 +9,7 @@ Three nodes, one file — they run back-to-back after the critic:
 * NumbersCheckNode — do verse references and numbers in the translation
   match the source exactly (multiset comparison)?
 * SanityCheckNode — is the translation non-empty, free of leaked prompt
-  text, still split into paragraphs and headings, and in the target
-  language (lingua)?
-
-DRY RUN   The echo "translation" is the Arabic itself, so the language
-          check is off; the other checks run.
+  text, and still split into paragraphs and headings?
 
 Number policy:
 1. Verse references ("2:255") are atomic tokens, compared as multisets
@@ -36,9 +32,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from functools import cache
 
-from loguru import logger
 from pocketflow import AsyncNode
 
 from tafsir_flow import arabic
@@ -167,37 +161,13 @@ _LEAK_MARKERS = (
 )
 _PARAGRAPH_SPLIT = re.compile(r"\n\s*\n")
 _HEADING = re.compile(r"(?m)^#{1,6} ")
-# Shorter texts carry too little signal for language identification.
-_MIN_CHARS_FOR_LANGUAGE = 200
-# Parenthesized transliterations such as "(al-raḥma al-ʿāmma)" make lingua
-# read transliteration-heavy English as Tagalog or Danish; they are dropped
-# before detection.
-_PARENTHESIZED = re.compile(r"\([^()]*\)")
 
 
 def _paragraphs(text: str) -> int:
     return sum(1 for block in _PARAGRAPH_SPLIT.split(text.strip()) if block.strip())
 
 
-def _target_language(code: str):
-    """lingua's Language for a profile code ("en", "pt-BR"); None if unsupported."""
-    from lingua import IsoCode639_1, Language
-
-    try:
-        return Language.from_iso_code_639_1(IsoCode639_1.from_str(code.split("-")[0].lower()))
-    except ValueError:
-        return None
-
-
-@cache
-def _language_detector():
-    """Built once per process; models load lazily on first use (~135 MB)."""
-    from lingua import LanguageDetectorBuilder
-
-    return LanguageDetectorBuilder.from_all_languages().build()
-
-
-def sanity_problems(chunk: Chunk, language) -> list[Problem]:
+def sanity_problems(chunk: Chunk) -> list[Problem]:
     """Structural problems of one translated chunk (empty list if none).
 
     Only checks that hold for every target language: no length ratios,
@@ -238,34 +208,17 @@ def sanity_problems(chunk: Chunk, language) -> list[Problem]:
             f"translation {target_headings}; keep each heading as a heading.",
         ))
 
-    prose = " ".join(_PARENTHESIZED.sub(" ", translation).split())
-    if language is not None and len(prose) >= _MIN_CHARS_FOR_LANGUAGE:
-        detected = _language_detector().detect_language_of(prose)
-        if detected is not None and detected != language:
-            found.append(problem(
-                "major", "language",
-                f"The translation reads as {detected.name.title()}, not "
-                f"{language.name.title()} (possibly left untranslated).",
-            ))
     return found
 
 
 class SanityCheckNode(AsyncNode):
-    """Empty output, leaked prompt text, lost paragraphs/headings, wrong language."""
-
-    def __init__(self, profile: dict, *, check_language: bool = True) -> None:
-        super().__init__()
-        self.language = _target_language(str(profile["code"])) if check_language else None
-        if check_language and self.language is None:
-            logger.warning(
-                "Language check off: lingua does not know the profile code {!r}", profile["code"]
-            )
+    """Empty output, leaked prompt text, lost paragraphs or headings."""
 
     async def prep_async(self, shared: dict) -> list[Chunk]:
         return shared[Store.CHUNKS]
 
     async def exec_async(self, chunks: list[Chunk]) -> list[Problem]:
-        return [p for chunk in chunks for p in sanity_problems(chunk, self.language)]
+        return [p for chunk in chunks for p in sanity_problems(chunk)]
 
     async def post_async(self, shared: dict, _, problems: list[Problem]) -> str:
         shared.setdefault(Store.PROBLEMS, {})[Store.SANITY] = problems
