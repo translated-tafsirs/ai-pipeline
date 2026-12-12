@@ -140,7 +140,7 @@ def _resolve(path: Path, root: Path) -> Path:
 
 # Every key the prompts read from a target profile. ``code`` is an ISO 639-1
 # language code ("en", "zh", "ur"; "pt-BR" is fine): it names the glossary
-# and output files and tells the language check what to expect.
+# and output files.
 PROFILE_KEYS = (
     "code", "name", "register", "audience", "honorifics", "transliteration",
     "verse_references", "diacritics", "glossary", "style_notes",

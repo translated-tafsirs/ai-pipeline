@@ -74,7 +74,7 @@ def build_flow(
     critic = CriticNode(llm, prompts, profile, source, concurrency)
     check_terms = TerminologyCheckNode()
     check_numbers = NumbersCheckNode()
-    check_sanity = SanityCheckNode(profile, check_language=not llm.echo)
+    check_sanity = SanityCheckNode()
     aggregator = AggregatorNode(settings.review)
     reviewer = ReviewerNode(llm, prompts, profile, source, concurrency)
     exporter = ExporterNode(settings, llm, profile["code"])
