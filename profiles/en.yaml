@@ -13,8 +13,13 @@ honorifics:
   "رضي الله عنه": "may Allah be pleased with him"
   "رحمه الله": "may Allah have mercy on him"
 transliteration: >-
-  IJMES-style (ā, ī, ū, q, ḥ, ṣ, ṭ, ḏ); on first mention per passage, give the
-  Arabic term in parentheses.
+  IJMES-style (ā, ī, ū, ʿ, ʾ, ḥ, ṣ, ḍ, ṭ, ẓ, ḏ, ṯ, ḫ, q). Proper names are
+  written in transliteration. A TECHNICAL term (theology, law, hadith,
+  Quranic sciences, grammar) is followed by its transliteration in
+  parentheses on its first mention in each passage only, e.g.
+  "worship (ʿibāda)". No parentheses for ordinary words, for proper names,
+  or when the translation is itself a transliteration. Never put Arabic
+  script in the translation.
 verse_references: >-
   Keep every verse citation where the source has it and in the source's
   shape: same brackets and punctuation, surah name in IJMES transliteration,
@@ -24,9 +29,12 @@ verse_references: >-
   and never change or drop ayah numbers.
 diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
 glossary: >-
-  Use the provided glossary verbatim. Keep the Arabic term in parentheses on
-  its first occurrence in each passage.
+  Use the provided glossary translations verbatim (adjusting only articles
+  and capitalization to the sentence), with the parentheses rule of
+  transliteration.
 style_notes: >-
-  Prefer established Islamic-studies terminology. Translate Quranic quotations
-  faithfully and mark them as quotations; do not paraphrase them. Preserve all
-  numbers, dates, and proper names exactly as in the source.
+  Always render الله as "Allah", never "God": in the commentary, in Quranic
+  quotations and in the basmala. Prefer established Islamic-studies
+  terminology. Translate Quranic quotations faithfully and mark them as
+  quotations; do not paraphrase them. Preserve all numbers, dates, and proper
+  names exactly as in the source.

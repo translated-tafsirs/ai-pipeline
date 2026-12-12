@@ -1,0 +1,60 @@
+# Demo configuration: Tafsir Ibn Abi Zamanin, translated with Claude Haiku 5.5
+# (config/llm-claude.yaml). Run with:
+#   tafsir-flow --config config/demo.yaml --profile en
+#   tafsir-flow --config config/demo.yaml --profile tr
+# Everything else is as in config/pipeline.yaml.
+# Pipeline behaviour. LLM provider routing lives in llm.yaml.
+# Paths are resolved relative to the project root (this file's parent dir).
+
+loader:
+  tafsir_path: tafsirs/tafsir-ibn-abi-zamanin.json
+  # Optional QUL Quran script JSON; attaches Arabic verse text to each Ayah so
+  # every prompt shows the verses a tafsir passage is commenting on.
+  script_path: data/imlaei-script-ayah-by-ayah.json
+  # Defaults to the file stem when null.
+  source_name: null
+  # Debug: first N passages only (null = all). CLI --limit overrides.
+  limit: null
+
+# Target language: profiles/<code>.yaml. CLI --profile overrides.
+profile: en
+
+# Conventions of the source text (profiles/source/<name>.yaml), shown to every
+# prompt next to the target-language profile.
+source_profile: classical-arabic
+
+chunker:
+  # Chonkie RecursiveChunker with Arabic-aware sentence rules.
+  chunk_chars: 3500     # max characters per chunk (most passages fit whole)
+  min_chars: 24         # never keep a piece smaller than this
+
+glossary:
+  # One LLM call per batch both finds the terms and translates them. New
+  # terms are ADDED to this JSON file (existing entries are never changed),
+  # and every run reads it first. null = <output.dir>/glossary/<language>.json
+  # ("{language}" in a custom path becomes the profile code).
+  path: null
+  batch_chars: 10500    # chunks per glossary call, up to this many characters (3 full chunks)
+
+review:
+  max_iterations: 3     # Aggregator <-> Reviewer loop cap
+
+checkpoint:
+  # Every LLM result is recorded in <output.dir>/checkpoint/<step>.jsonl,
+  # keyed by a hash of exactly what produced it. A rerun reuses every result
+  # whose inputs are unchanged, so settings that don't affect a result
+  # (output name, review rounds, --limit, timeouts...) never force a redo.
+  # CLI: --fresh ignores earlier results (deletes nothing); --no-checkpoint
+  # disables recording.
+  enabled: true
+
+llm:
+  config_path: config/llm-claude.yaml
+  max_concurrency: 4    # LLM calls in flight at once
+
+output:
+  dir: output/demo
+  # QUL source name of the translation, also the output file name.
+  # null -> "<source name>_<profile code>", e.g. tafsir-ibn-kathir_en.
+  # CLI --output-name overrides.
+  translated_source_name: null

@@ -263,13 +263,41 @@ item points straight at the passage to edit. `version` goes up only when an
 existing field changes meaning or is removed (adding a field keeps it), so
 the review server can refuse a file it does not understand.
 
+### Demo: Tafsir Ibn Abī Zamanīn in English and Turkish (Claude Haiku 5.5)
+
+`config/demo.yaml` translates Tafsir Ibn Abī Zamanīn with Claude Haiku 5.5
+(`config/llm-claude.yaml`) into `output/demo/`. The model calls are paid
+from the monthly Claude API credits of a Claude Max plan: in claude.ai,
+Settings → Billing → API credits, link a Claude Console organization,
+create an API key there and put it in `.env` as `ANTHROPIC_API_KEY`. When
+the credits run out, requests stop; nothing is charged.
+
+```bash
+tafsir-flow --config config/demo.yaml --profile en --limit 5   # check first
+tafsir-flow --config config/demo.yaml --profile en
+tafsir-flow --config config/demo.yaml --profile tr
+```
+
+The book is 5,954 short passages (5,186 chunks): about 16,000 calls per
+language, roughly $8 on Haiku 5.5 and 7–8 hours at 4 calls in flight
+(estimates). An interrupted run continues where it stopped (§4). If the
+first run fails with an error about `tool_choice` or tools, set
+`structured_mode: json` in `config/llm-claude.yaml`.
+
+`profiles/tr.yaml` follows Diyanet conventions ("Allah", (s.a.v.), surah
+names such as `[Hicr: 87]`, DİA transliteration); have a Turkish reader
+check the first passages. The terminology check matches glossary
+renderings as substrings, so Turkish suffixes are fine (`tefsir` in
+`tefsirinde`), but consonant changes are not (`kitap` vs `kitabı`) and are
+reported as problems.
+
 ## 7. Configuration
 
 | File | Controls |
 |---|---|
 | `config/pipeline.yaml` | loader paths, chunk budget, glossary file and batch size, loop cap, checkpointing, LLM concurrency, output |
-| `config/llm.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
-| `profiles/<code>.yaml` | target-language style sheet: register, audience, honorifics, transliteration, verse-reference style |
+| `config/llm.yaml`, `config/llm-claude.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
+| `profiles/<code>.yaml` (`en`, `tr`) | target-language style sheet: register, audience, honorifics, transliteration, verse-reference style |
 | `profiles/source/<name>.yaml` | how the source is written (chosen by `source_profile` in `pipeline.yaml`; default `classical-arabic`): voice markers such as قيل / والصواب, chains of narrators, notation (﴿﴾, `{15}`, `[سورة: n]`, bold, headings), technical terms, honorifics; shown to all four prompts as `source` |
 | `prompts/*.prompt` | one file per LLM step: YAML frontmatter (logical model, temperature, `response_model`) + Jinja2 body |
 
@@ -341,7 +369,10 @@ literally cannot return the wrong shape.
   prompt text, collapsed paragraphs, headings, wrong language via lingua);
   chunk translations joined without spaces for Chinese/Japanese; profiles
   validated at load; glossary terms found by lemma (CAMeL Tools) instead of
-  substring, longest term winning where terms overlap.
+  substring, longest term winning where terms overlap. Then: a versioned
+  review file; a Turkish profile; "Allah" and transliteration rules in the
+  English profile; a stricter glossary prompt; Claude (Haiku 5.5) config
+  for a demo run, with `structured_mode` (tools or JSON) per model.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

@@ -27,6 +27,13 @@ from tafsir_flow.schemas import TafsirTranslation
 
 T = TypeVar("T", bound=BaseModel)
 
+# How structured answers are requested (``structured_mode`` in llm.yaml):
+# "tools": the model fills in a tool call shaped like the response model
+#          (instructor's default; best where the provider supports it).
+# "json":  the schema is put in the prompt and JSON is parsed from the reply
+#          text; works with any model, for providers that reject tool calls.
+STRUCTURED_MODES = {"tools": "TOOLS", "json": "MD_JSON"}
+
 
 class TruncatedResponse(RuntimeError):
     """The model stopped at its output-length limit (``max_tokens``).
@@ -57,7 +64,13 @@ class LLMService:
             setattr(litellm, key, value)
         # instructor wraps the router's completion and adds response_model
         # validation, with retries when the reply does not fit the schema
-        self._structured_client = instructor.from_litellm(self._router.acompletion)
+        self._mode = structured_modes(router_config.get("structured_mode"), self._models)
+        self._structured_clients = {
+            mode: instructor.from_litellm(
+                self._router.acompletion, mode=instructor.Mode[STRUCTURED_MODES[mode]]
+            )
+            for mode in set(self._mode.values())
+        }
 
     @classmethod
     def from_config(cls, config_path) -> LLMService:
@@ -73,7 +86,8 @@ class LLMService:
 
     async def structured(self, spec: PromptSpec, prompt: str, response_model: type[T]) -> T:
         """Rendered prompt in, validated pydantic object out."""
-        return await self._structured_client.chat.completions.create(
+        client = self._structured_clients[self._mode.get(spec.model, "tools")]
+        return await client.chat.completions.create(
             model=spec.model,
             messages=[{"role": "user", "content": prompt}],
             temperature=spec.temperature,
@@ -95,6 +109,26 @@ class LLMService:
                 f"'{spec.model}' in config/llm.yaml"
             )
         return choice.message.content or ""
+
+
+def structured_modes(setting, logical_names) -> dict[str, str]:
+    """logical model name -> "tools" | "json".
+
+    ``setting`` is llm.yaml's ``structured_mode``: absent (all "tools"), one
+    mode for every model, or a mapping with an optional ``default`` key.
+    """
+    if setting is None:
+        setting = {}
+    if isinstance(setting, str):
+        setting = {"default": setting}
+    default = setting.get("default", "tools")
+    modes = {name: setting.get(name, default) for name in logical_names}
+    unknown = sorted({m for m in [default, *modes.values()]} - STRUCTURED_MODES.keys())
+    if unknown:
+        raise ValueError(
+            f"structured_mode must be one of {sorted(STRUCTURED_MODES)}, got {unknown}"
+        )
+    return modes
 
 
 class EchoLLM:
