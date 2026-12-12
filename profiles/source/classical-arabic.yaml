@@ -5,5 +5,6 @@ name: classical Arabic tafsir
 notes: |-
   - Keep who holds each view: قيل / وقيل ("it was said") is a reported view, never the author's own; والصواب / والصحيح ("the correct view") is the author's preference, keep its strength.
   - Chains of narrators: keep every narrator, in order. حدثنا "narrated to us", أخبرنا "informed us", عن "from"; inside a chain ثنا is حدثنا and أنا is أخبرنا. Keep report numbers.
+  - Where the text explains a word itself (its meaning in the language, a variant reading, its form or grammar), write that word in italic transliteration and then its meaning, so the explanation still makes sense in translation. Translate the word the same way each time it recurs in the explanation.
   - ﴿...﴾ is a Quran quotation: translate it faithfully and mark it as a quotation.
   - Keep editors' [...] brackets, "#" headings and **bold**.
