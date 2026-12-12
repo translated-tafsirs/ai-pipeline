@@ -28,6 +28,7 @@ fixed:
   إجماع: ijmāʿ
   إيمان: īmān
 style: |-
+  - Use English words wherever English has them (prayer, disbelief, recitation); transliterate a term only when English has no equivalent.
   - No Arabic script, and no transliteration in parentheses after words.
   - Names in their common English spelling, without diacritics.
   - Verse citations stay where the source has them, in the same brackets, with the surah name in plain spelling and Western digits: [الحجر: ٨٧] becomes [al-Hijr: 87].
