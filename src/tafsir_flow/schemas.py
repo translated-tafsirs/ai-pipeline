@@ -51,8 +51,13 @@ class Uncertainty(BaseModel):
 
 
 class TafsirTranslation(BaseModel):
-    """Response of the translator prompt."""
+    """Response of the translator prompt. ``notes`` comes first so the model
+    writes it before the translation; it is not exported."""
 
+    notes: str = Field(
+        default="",
+        description="Written first, briefly: what in this passage a translation can lose",
+    )
     translation: str = Field(default="", description="The translation of the tafsir text only")
     uncertainties: list[Uncertainty] = Field(
         default_factory=list,

@@ -4,7 +4,7 @@ model: critic
 temperature: 0.0
 response_model: Critique
 ---
-Check this {{ profile.name }} translation of {{ source.name }} against the Arabic. Report only concrete problems, each quoting the exact span from the translation:
+Check this {{ profile.name }} translation of {{ source.name }} against the Arabic, sentence by sentence: for each Arabic sentence, find its translation and compare what each says. Report only concrete problems, each quoting the exact span from the translation:
 
 - meaning added, dropped or changed; a reported view given as the author's own, or the reverse; a narrator dropped or reordered;
 - a number or verse citation changed, missing or added;

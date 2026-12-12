@@ -15,6 +15,7 @@ Translate this passage of {{ source.name }} from Arabic into {{ profile.name }}:
   - {{ ar }} → {{ tr }}
 {%- endfor %}
 {% endif -%}
+- First write in "notes", briefly, what in this passage a translation can lose: words it explains, readings it contrasts, glosses between the pieces of a verse. Then translate.
 - If a phrase has more than one defensible reading, translate your best reading and record it in "uncertainties". Most passages have none.
 
 The passage comments on Quran {{ entry.context_ref }}:
