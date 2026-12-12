@@ -72,7 +72,9 @@ def build_flow(
     glossary = GlossaryNode(llm, prompts, profile, source, settings)
     translator = TranslatorNode(llm, prompts, profile, source, concurrency)
     critic = CriticNode(llm, prompts, profile, source, concurrency)
-    check_terms = TerminologyCheckNode(enabled=not llm.echo)
+    check_terms = TerminologyCheckNode(
+        enabled=not llm.echo, honorifics=profile.get("honorifics") or {}
+    )
     check_numbers = NumbersCheckNode()
     check_sanity = SanityCheckNode()
     aggregator = AggregatorNode(settings.review)

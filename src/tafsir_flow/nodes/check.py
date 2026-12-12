@@ -31,6 +31,7 @@ DRY RUN   The terminology check is off (the echo translation is Arabic).
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -108,12 +109,37 @@ def _departure_recorded(chunk, glossary, entry) -> bool:
     return False
 
 
+# Vowel marks, Quranic signs and tatweel: skipped when matching a phrase.
+_MARK_CHARS = "\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640"
+_MARK_RE = re.compile(f"[{_MARK_CHARS}]")
+_ARABIC_RE = re.compile("[\u0621-\u064a]")
+
+
+def without_phrases(text: str, phrases) -> str:
+    """``text`` with each of ``phrases`` removed, whatever vowel marks
+    either is written with (a ligature such as ﷺ too)."""
+    for phrase in phrases:
+        text = text.replace(phrase, " ")
+        phrase = unicodedata.normalize("NFKC", phrase)
+        letters = [ch for ch in phrase if not _MARK_RE.fullmatch(ch) and not ch.isspace()]
+        if not letters or not _ARABIC_RE.search(phrase):
+            continue
+        marks = f"[{_MARK_CHARS}]*"
+        pattern = (marks + r"\s*").join(re.escape(ch) for ch in letters) + marks
+        text = re.sub(pattern, " ", text)
+    return text
+
+
 class TerminologyCheckNode(AsyncNode):
-    def __init__(self, *, enabled: bool = True) -> None:
+    def __init__(self, *, enabled: bool = True, honorifics=()) -> None:
         """``enabled=False`` in a dry run: the echo "translation" is the
-        Arabic, so every fixed rendering (Allah, ...) would be reported."""
+        Arabic, so every fixed rendering (Allah, ...) would be reported.
+        ``honorifics``: the profile's Arabic honorific phrases, which have
+        their own rendering ((s.a.v.)), so a term inside one (الله in صلى
+        الله عليه وسلم) is not looked for in the translation."""
         super().__init__()
         self.enabled = enabled
+        self.honorifics = tuple(honorifics)
 
     async def prep_async(self, shared: dict) -> dict:
         return {"chunks": shared[Store.CHUNKS], "glossary": shared[Store.GLOSSARY]}
@@ -126,7 +152,7 @@ class TerminologyCheckNode(AsyncNode):
         for chunk in prep["chunks"]:
             if not chunk.translation.strip():
                 continue
-            for entry in glossary.occurring(chunk.text):
+            for entry in glossary.occurring(without_phrases(chunk.text, self.honorifics)):
                 if senses_used(chunk.translation, entry):
                     continue  # any sense will do; the translator picks
                 if _departure_recorded(chunk, glossary, entry):

@@ -136,3 +136,12 @@ def test_meaning_in_parentheses_after_a_word_is_a_problem():
     assert _kinds(sanity_problems(_chunk(ARABIC, glossed))) == [("style", "major")]
     assert sanity_problems(_chunk(ARABIC, "Muhammed dedi ki: *gışâve*, yani örtü.")) == []
     assert sanity_problems(_chunk(ARABIC, "He said: *alif lām mīm* (fol. 4) and more.")) == []
+
+
+def test_a_term_inside_an_honorific_is_not_looked_for():
+    from tafsir_flow.nodes.check import without_phrases
+
+    text = "عَنْ رَسُولِ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ أنه قال ﷺ"
+    stripped = without_phrases(text, ["صلى الله عليه وسلم", "ﷺ"])
+    assert "صَلَّى" not in stripped and "ﷺ" not in stripped and "رَسُولِ اللَّهِ" in stripped
+    assert without_phrases("قال الله", ["صلى الله عليه وسلم"]) == "قال الله"
