@@ -13,25 +13,28 @@ honorifics:
   "رضي الله عنه": "may Allah be pleased with him"
   "رحمه الله": "may Allah have mercy on him"
 transliteration: >-
-  IJMES-style (ā, ī, ū, ʿ, ʾ, ḥ, ṣ, ḍ, ṭ, ẓ, ḏ, ṯ, ḫ, q). Proper names are
-  written in transliteration. A TECHNICAL term (theology, law, hadith,
-  Quranic sciences, grammar) is followed by its transliteration in
-  parentheses on its first mention in each passage only, e.g.
-  "worship (ʿibāda)". No parentheses for ordinary words, for proper names,
-  or when the translation is itself a transliteration. Never put Arabic
+  Translate into plain English: never add the Arabic or a transliteration
+  in parentheses after a word. The only exception is a small set of core
+  technical terms that English cannot render without losing their meaning;
+  write these as IJMES transliteration (ā, ī, ū, ʿ, ʾ, ḥ, ṣ, ḍ, ṭ, ẓ, ḏ, ṯ,
+  ḫ) in italics INSTEAD of a translation, e.g. *tawḥīd* (not
+  "monotheism"), *shirk*, *tafsīr*, *ḥadīth*, *sunna*, *fiqh*, *isnād*,
+  *ijmāʿ*, *īmān*. Ordinary religious words are translated (prayer,
+  fasting, worship). Proper names in their common English spelling without
+  diacritics (Ibn Abbas, Abu Hurayra, Mecca, Medina). Never put Arabic
   script in the translation.
 verse_references: >-
   Keep every verse citation where the source has it and in the source's
-  shape: same brackets and punctuation, surah name in IJMES transliteration,
-  Western digits. "[الْحِجْرِ: ٨٧]" becomes "[al-Ḥijr: 87]" and
-  "[الأحزاب ٧٠، ٧١]" becomes "[al-Aḥzāb 70, 71]". Do not convert citations
+  shape: same brackets and punctuation, surah name in plain spelling without
+  diacritics, Western digits. "[الْحِجْرِ: ٨٧]" becomes "[al-Hijr: 87]" and
+  "[الأحزاب ٧٠، ٧١]" becomes "[al-Ahzab 70, 71]". Do not convert citations
   to another style (no "Q 15:87"), do not add citations the source lacks,
   and never change or drop ayah numbers.
 diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
 glossary: >-
   Use the provided glossary translations verbatim (adjusting only articles
-  and capitalization to the sentence), with the parentheses rule of
-  transliteration.
+  and capitalization to the sentence). No transliteration in parentheses
+  after a glossary term.
 style_notes: >-
   Always render الله as "Allah", never "God": in the commentary, in Quranic
   quotations and in the basmala. Prefer established Islamic-studies

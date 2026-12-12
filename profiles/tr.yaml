@@ -21,10 +21,10 @@ transliteration: >-
   TDV İslâm Ansiklopedisi (DİA) style. Established Turkish Islamic terms are
   used as Turkish words (tefsir, hadis, sünnet, namaz, oruç, zekât, iman,
   şirk). Proper names in their established Turkish spelling (İbn Abbas,
-  Ebû Hüreyre, Mekke, Medine). A technical term WITHOUT an established
-  Turkish equivalent is followed by its DİA transliteration in parentheses
-  on its first mention in each passage only. Never put Arabic script in the
-  translation.
+  Ebû Hüreyre, Mekke, Medine). Never add the Arabic or a transliteration
+  in parentheses after a word. A technical term WITHOUT an established
+  Turkish equivalent is written in DİA transliteration INSTEAD of a
+  translation. Never put Arabic script in the translation.
 verse_references: >-
   Keep every verse citation where the source has it and in the source's
   shape: same brackets and punctuation, surah name in Diyanet spelling,
@@ -35,8 +35,8 @@ verse_references: >-
 diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
 glossary: >-
   Use the provided glossary translations verbatim; Turkish case and
-  possessive suffixes may be added (tefsiri, Allah'ın), with the parentheses
-  rule of transliteration.
+  possessive suffixes may be added (tefsiri, Allah'ın). No transliteration
+  in parentheses after a glossary term.
 style_notes: >-
   Always render الله as "Allah". Translate Quranic quotations faithfully, in
   the manner of the Diyanet meal, and mark them as quotations; do not

@@ -20,7 +20,6 @@ dependencies = [
     "litellm>=1.60",
     "instructor>=1.16",
     "tenacity>=8.2",
-    "lingua-language-detector>=2.0",  # sanity check: is the translation in the target language
     "regex>=2023.0",  # Unicode properties (line-break class) for joining chunk translations
     # What CAMeL Tools' morphological analyzer needs (glossary term matching, term_match.py).
     # camel-tools itself is installed with --no-deps (see README), because its package
