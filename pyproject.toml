@@ -19,7 +19,6 @@ dependencies = [
     "litellm>=1.60",
     "instructor>=1.16",
     "tenacity>=8.2",
-    "dotpromptz>=1.0.0"
 ]
 
 [project.optional-dependencies]
