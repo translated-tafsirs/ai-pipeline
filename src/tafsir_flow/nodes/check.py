@@ -107,8 +107,11 @@ class TerminologyCheckNode(AsyncNode):
         for chunk in prep["chunks"]:
             if not chunk.translation.strip():
                 continue
+            # A term the translator recorded as an uncertainty was translated
+            # by its sense here on purpose; the human reviewer decides.
+            excused = {t for u in chunk.uncertainties for t in glossary.relevant(u.arabic)}
             for arabic_term, translation in glossary.relevant(chunk.text).items():
-                if contains_term(chunk.translation, translation):
+                if arabic_term in excused or contains_term(chunk.translation, translation):
                     continue
                 problems.append(
                     Problem(

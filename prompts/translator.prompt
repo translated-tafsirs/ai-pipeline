@@ -11,7 +11,7 @@ Translate this passage of {{ source.name }} from Arabic into {{ profile.name }}:
 {{ source.notes }}
 - Honorifics: {% for ar, tr in profile.honorifics.items() %}{{ ar }} → {{ tr }}{{ "; " if not loop.last }}{% endfor %}.
 {% if glossary -%}
-- Use these translations:{% for ar, tr in glossary.items() %}
+- Use these translations. If one does not fit the sense here, translate by the sense and record it in "uncertainties":{% for ar, tr in glossary.items() %}
   - {{ ar }} → {{ tr }}
 {%- endfor %}
 {% endif -%}
