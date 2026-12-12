@@ -149,3 +149,18 @@ def test_same_lemmas_are_one_glossary_entry():
     assert added == 1
     assert g.relevant("وأظهروا الإيمان") == {"إيمان": "īmān"}
     assert g.entries["إيمان"].sources == ["profile", "book"]
+
+
+def test_case_forms_with_different_vowels_are_one_glossary_entry():
+    # Measured on Ibn Abi Zamanin: the vowelled nominative has fewer
+    # readings than the genitive, so their lemma sets differed.
+    g = GlossaryFile(language="en")
+    g.add([TermPair(arabic="الْمُؤْمِنُونَ", translation="believers")], "book")
+    assert g.add([TermPair(arabic="الْمُؤْمنِينَ", translation="the believers")], "book") == 0
+
+
+def test_equal_matches_resolve_the_same_way_every_time():
+    # Two terms on the same words: the choice must not follow set order,
+    # which changes between runs, because it is part of the prompt.
+    index = TermIndex({"b": "المؤمنين", "a": "الْمُؤْمِنُونَ"})
+    assert index.find("وما هم بالمؤمنين") == {"a"}

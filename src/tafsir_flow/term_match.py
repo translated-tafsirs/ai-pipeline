@@ -233,7 +233,10 @@ class TermIndex:
         matches = self._matches(text_keys)
         found: set[str] = set()
         taken = [False] * len(text_keys)
-        for (term_id, start), length in sorted(matches.items(), key=lambda m: -m[1]):
+        # Longest first; ties by position, then id, so the result never
+        # depends on set order (it is part of a prompt, hence a cache key).
+        order = sorted(matches.items(), key=lambda m: (-m[1], m[0][1], m[0][0]))
+        for (term_id, start), length in order:
             span = range(start, start + length)
             if any(taken[i] for i in span):
                 continue  # rule 6: inside a longer term

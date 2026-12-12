@@ -72,7 +72,7 @@ class GlossaryFile(BaseModel):
     language: str
     entries: dict[str, GlossaryEntry] = Field(default_factory=dict)
     _index: TermIndex | None = PrivateAttr(default=None)
-    _by_lemmas: dict | None = PrivateAttr(default=None)
+    _by_lemmas: list | None = PrivateAttr(default=None)
 
     # ------------------------------------------------------------ files
 
@@ -123,7 +123,7 @@ class GlossaryFile(BaseModel):
                 )
                 added += 1
                 if self._by_lemmas is not None:
-                    self._by_lemmas.setdefault(term_keys(arabic), self.entries[key])
+                    self._by_lemmas.append((term_keys(arabic), self.entries[key]))
             elif source not in entry.sources:
                 entry.sources.append(source)
         if added:
@@ -131,12 +131,22 @@ class GlossaryFile(BaseModel):
         return added
 
     def _same_lemmas(self, arabic: str) -> GlossaryEntry | None:
-        """The entry whose words have the same lemmas as ``arabic``, if any."""
+        """The entry whose words have the same lemmas as ``arabic``, if any.
+
+        Vowel marks narrow a word's readings, so the same term written with
+        and without them (or in another case: المؤمنون, المؤمنين) can have
+        more readings in one spelling than in the other: it is the same term
+        when, word by word, one spelling's readings include the other's.
+        """
         if self._by_lemmas is None:
-            self._by_lemmas = {}
-            for entry in self.entries.values():
-                self._by_lemmas.setdefault(term_keys(entry.arabic), entry)
-        return self._by_lemmas.get(term_keys(arabic))
+            self._by_lemmas = [(term_keys(e.arabic), e) for e in self.entries.values()]
+        keys = term_keys(arabic)
+        for other, entry in self._by_lemmas:
+            if len(other) == len(keys) and all(
+                a <= b or b <= a for a, b in zip(keys, other, strict=True)
+            ):
+                return entry
+        return None
 
     def relevant(self, text: str) -> dict[str, str]:
         """arabic -> translation for the usable entries that occur in ``text``.
