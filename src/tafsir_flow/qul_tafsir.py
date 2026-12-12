@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Iterator, overload
-from markdownify import markdownify as md
+from tafsir_flow.markdown import markdownify as md
 
 _AYAH_KEY_RE = re.compile(r"^(\d+):(\d+)$")
 _WORD_KEY_RE = re.compile(r"^(\d+):(\d+):(\d+)$")

@@ -1,71 +1,119 @@
-"""TermTranslatorNode: extracted terms -> one run-wide glossary.
+"""GlossaryNode: find AND translate the terms in one LLM call per batch.
 
-ROLE      Collect every term found on the source side, rank by frequency,
-          and make ONE LLM call that fixes the canonical translation of
-          each term. That glossary is then injected into the translator,
-          critic, and reviewer prompts — this is what keeps "Mūsā" from
-          becoming "Musa" halfway through the book.
-READS     SOURCE_TERMS, CHUNKS (for the run's overall context ref)
-WRITES    GLOSSARY (dict[str, str], arabic -> translation)
-PROMPT    prompts/term_translator.prompt
-DEGRADED  No extracted terms (no ML stack, or empty source) -> no LLM
-          call at all; glossary is empty and the run continues.
+ROLE      Group each passage's chunks into batches of up to
+          ``glossary.batch_chars`` characters. For each batch, one call
+          returns the batch's significant terms with their canonical
+          translation. New terms are added to the persistent glossary file,
+          which is saved before translation starts — so every translation
+          in the run uses the same, complete glossary.
+READS     CHUNKS, SOURCE_NAME, the glossary file
+WRITES    GLOSSARY (glossary.GlossaryFile), GLOSSARY_ADDED (int),
+          the glossary file (<output>/glossary/<language>.json)
+PROMPT    prompts/glossary.prompt (response: Glossary)
+DRY RUN   Echo mode finds no terms; the glossary file is still read and used.
 
-RESUME    Skipped when GLOSSARY is already in the restored store (the
-          glossary is built once per run). ``prep`` distinguishes three
-          cases with sentinels: "skip" (resume), None (nothing to gloss),
-          or the candidates — so a resumed run can never clobber the
-          restored glossary with an empty echo-path result.
+KNOWN TERMS
+    Each call is shown the glossary entries that already occur in its
+    batch ("do not return these"), so it spends its answer on new terms.
+    That list is deliberately NOT part of the cache key (``key_text`` is
+    the prompt rendered without it): otherwise every rerun would see a
+    larger glossary, change every key, and pay for every batch again.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
+from loguru import logger
 from pocketflow import AsyncNode
 
-from tafsir_flow.schemas import Glossary, TermCandidates
-from tafsir_flow.services.extraction import count_terms
-from tafsir_flow.services.llm import LLMService
-from tafsir_flow.services.prompts import PromptLibrary
-from tafsir_flow.settings import ExtractionConfig
+from tafsir_flow.glossary_file import GlossaryFile
+from tafsir_flow.nodes._batch import run_isolated
+from tafsir_flow.prompts import PromptLibrary
+from tafsir_flow.schemas import Chunk, Glossary, TermPair
+from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
 
-_SKIP = "skip"  # prep sentinel: resumed run, glossary already restored
+
+@dataclass
+class Batch:
+    batch_id: str          # "<first chunk_id>..<last chunk_id>"
+    context_ref: str
+    text: str
 
 
-class TermTranslatorNode(AsyncNode):
+def make_batches(chunks: list[Chunk], batch_chars: int) -> list[Batch]:
+    """Consecutive chunks of the SAME passage, up to ``batch_chars`` each."""
+    batches: list[Batch] = []
+    current: list[Chunk] = []
+
+    def flush() -> None:
+        if current:
+            batches.append(Batch(
+                batch_id=f"{current[0].chunk_id}..{current[-1].chunk_id}",
+                context_ref=current[0].context_ref,
+                text="\n\n".join(c.text for c in current),
+            ))
+            current.clear()
+
+    for chunk in chunks:
+        size = sum(len(c.text) for c in current) + len(chunk.text)
+        if current and (chunk.passage_id != current[0].passage_id or size > batch_chars):
+            flush()
+        current.append(chunk)
+    flush()
+    return batches
+
+
+class GlossaryNode(AsyncNode):
     def __init__(
-        self, llm: LLMService, prompts: PromptLibrary, profile: dict, config: ExtractionConfig
+        self, llm, prompts: PromptLibrary, profile: dict, source: dict,
+        settings: TafsirFlowSettings
     ) -> None:
         super().__init__()
         self.llm = llm
         self.prompts = prompts
         self.profile = profile
-        self.config = config
+        self.source = source
+        self.settings = settings
+        self.path = settings.glossary_path(profile["code"])
 
-    async def prep_async(self, shared: dict) -> TermCandidates | str | None:
-        if Store.GLOSSARY in shared:
-            return _SKIP
-        all_terms = [t for spans in shared[Store.SOURCE_TERMS].values() for t in spans]
-        candidates = count_terms(all_terms, self.config.max_terms)
-        if not candidates:
-            return None
-        context = shared[Store.CHUNKS]
-        context_ref = f"{context[0].context_ref} – {context[-1].context_ref}" if context else ""
-        return TermCandidates(context_ref=context_ref, candidates=candidates)
+    async def prep_async(self, shared: dict) -> dict:
+        glossary = GlossaryFile.load(self.path, self.profile["code"])
+        logger.info("Glossary {}: {} term(s) before this run", self.path, len(glossary))
+        batches = make_batches(shared[Store.CHUNKS], self.settings.glossary.batch_chars)
+        return {"glossary": glossary, "batches": batches}
 
-    async def exec_async(self, terms: TermCandidates | str | None) -> dict[str, str] | None:
-        if terms == _SKIP:
-            return None
-        if terms is None:
-            return {}
-        prompt, spec = self.prompts.render(
-            "term_translator", profile=self.profile, terms=terms
+    async def exec_async(self, prep: dict) -> list[list[TermPair]]:
+        glossary: GlossaryFile = prep["glossary"]
+
+        async def extract(batch: Batch) -> list[TermPair]:
+            def render(known: dict[str, str]) -> str:
+                text, _ = self.prompts.render(
+                    "glossary", profile=self.profile, source=self.source,
+                    context_ref=batch.context_ref, known=known, text=batch.text,
+                )
+                return text
+
+            spec = self.prompts.spec("glossary")
+            result = await self.llm.structured(
+                spec, render(glossary.relevant(batch.text)), Glossary, key_text=render({}),
+            )
+            return result.terms
+
+        return await run_isolated(
+            "glossary", prep["batches"], extract,
+            self.settings.llm.max_concurrency, describe=lambda b: b.batch_id,
         )
-        result = await self.llm.structured(spec, prompt, response_model=Glossary)
-        return result.as_dict()
 
-    async def post_async(self, shared: dict, _, glossary: dict[str, str] | None) -> str:
-        if glossary is None:  # resume skip: keep the restored glossary untouched
-            return "default"
+    async def post_async(self, shared: dict, prep: dict, results) -> str:
+        glossary: GlossaryFile = prep["glossary"]
+        added = 0
+        for terms in results:  # batch (text) order: the earlier batch wins a tie
+            added += glossary.add(terms, source=shared[Store.SOURCE_NAME])
+        glossary.save(self.path)
+        logger.info("Glossary {}: {} new term(s), {} in total", self.path, added, len(glossary))
         shared[Store.GLOSSARY] = glossary
+        shared[Store.GLOSSARY_ADDED] = added
+        shared[Store.GLOSSARY_PATH] = str(self.path)
         return "default"

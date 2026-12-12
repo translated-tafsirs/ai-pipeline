@@ -11,6 +11,15 @@ verse references intact.
 
 Register: {{ profile.register }}
 Style notes: {{ profile.style_notes }}
+
+Source conventions ({{ source.name }}):
+{% for m, meaning in source.markers.items() -%}
+- {{ m }}: {{ meaning }}
+{% endfor %}
+- Chains of narrators: {{ source.isnad }}
+{% for mark, meaning in source.notation.items() -%}
+- {{ mark }}: {{ meaning }}
+{% endfor %}
 Glossary (must be respected):
 {% for ar, tr in glossary.items() -%}
 - {{ ar }} -> {{ tr }}
@@ -39,4 +48,5 @@ Context: the passage comments on Quran {{ entry.context_ref }}.
 {% endfor %}
 </problems>
 
-Return ONLY the corrected full translation, no commentary.
+Return ONLY the corrected full translation, no commentary. Keep its Markdown as it is:
+paragraph breaks (blank lines), "#" headings and **bold**.

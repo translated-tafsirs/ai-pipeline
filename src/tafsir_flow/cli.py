@@ -3,8 +3,8 @@
     tafsir-flow --dry-run                 # whole graph, offline, no keys
     tafsir-flow --profile en              # real run (needs API keys in .env)
     tafsir-flow --limit 3 --dry-run       # first 3 passages only (smoke test)
-    tafsir-flow                           # resume an interrupted run (default)
-    tafsir-flow --fresh                   # discard the checkpoint, start over
+    tafsir-flow                           # resume: reuse every recorded LLM result
+    tafsir-flow --fresh                   # ignore recorded results (deletes nothing)
 
 Exit code is 0 even when problems remain (that is a *result*, not a
 failure); non-zero means the pipeline itself could not run.
@@ -22,8 +22,8 @@ from dotenv import load_dotenv
 from loguru import logger
 
 from tafsir_flow.flow import run_pipeline
-from tafsir_flow.services.llm import LLMService
-from tafsir_flow.services.prompts import PromptLibrary
+from tafsir_flow.llm import EchoLLM, LLMService
+from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.settings import TafsirFlowSettings, load_profile
 
 
@@ -33,17 +33,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="Glossary-first tafsir translation pipeline (Pocket Flow).",
     )
     parser.add_argument("--config", type=Path, default=Path("config/pipeline.yaml"))
-    parser.add_argument("--profile", default=None, help="profiles/<code>.yaml (default: from yaml)")
+    parser.add_argument("--profile", default=None,
+                        help="target language, profiles/<code>.yaml (default: `profile` in yaml)")
     parser.add_argument("--dry-run", action="store_true", help="offline echo LLM, no API keys")
     parser.add_argument("--limit", type=int, default=None,
                         help="translate only the first N passages")
     parser.add_argument("--source-name", default=None, help="override the QUL tafsir source id")
     parser.add_argument("--output", type=Path, default=None, help="override the output directory")
+    parser.add_argument("--output-name", default=None,
+                        help="name of the translation and its files (default: "
+                             "output.translated_source_name, else <source>_<language>)")
     parser.add_argument("--fresh", action="store_true",
-                        help="discard any existing checkpoint and start over "
-                             "(default: resume an interrupted run)")
+                        help="ignore LLM results recorded by earlier runs and call the "
+                             "model again (nothing is deleted; default: reuse them)")
     parser.add_argument("--no-checkpoint", action="store_true",
-                        help="disable checkpointing entirely (no saves, no resume)")
+                        help="do not read or record LLM results")
     parser.add_argument("-v", "--verbose", action="store_true")
     return parser.parse_args(argv)
 
@@ -61,15 +65,18 @@ def main(argv: list[str] | None = None) -> int:
         settings.loader.source_name = args.source_name
     if args.output:
         settings.output.dir = args.output.resolve()
+    if args.output_name:
+        settings.output.translated_source_name = args.output_name
+    if args.profile:
+        settings.profile = args.profile
     if args.fresh:
         settings.checkpoint.fresh = True
     if args.no_checkpoint:
         settings.checkpoint.enabled = False
 
-    profile_code = args.profile or "en"
-    profile = load_profile(settings.root / "profiles", profile_code)
+    profile = load_profile(settings.root / "profiles", settings.profile)
 
-    llm = LLMService.from_config(settings.llm.config_path, echo=args.dry_run)
+    llm = EchoLLM() if args.dry_run else LLMService.from_config(settings.llm.config_path)
     prompts = PromptLibrary(settings.root / "prompts")
 
     if args.dry_run:

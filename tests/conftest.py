@@ -1,5 +1,4 @@
-"""Shared fixtures. Tests run fully offline: echo LLM, chonkie chunker
-(or deterministic character fallback), GLiNER2 in degraded mode."""
+"""Shared fixtures. Tests run fully offline: echo LLM, chonkie chunker."""
 
 from __future__ import annotations
 
@@ -9,10 +8,15 @@ from pathlib import Path
 
 import pytest
 
-from tafsir_flow.services.chunking import DocumentChunker
-from tafsir_flow.services.llm import LLMService
-from tafsir_flow.services.prompts import PromptLibrary
-from tafsir_flow.settings import ChunkerConfig, TafsirFlowSettings, load_profile
+from tafsir_flow.chunking import DocumentChunker
+from tafsir_flow.llm import EchoLLM
+from tafsir_flow.prompts import PromptLibrary
+from tafsir_flow.settings import (
+    ChunkerConfig,
+    TafsirFlowSettings,
+    load_profile,
+    load_source_profile,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,8 +46,8 @@ def settings(tmp_path) -> TafsirFlowSettings:
 
 
 @pytest.fixture
-def echo_llm() -> LLMService:
-    return LLMService(echo=True)
+def echo_llm() -> EchoLLM:
+    return EchoLLM()
 
 
 @pytest.fixture
@@ -57,6 +61,10 @@ def profile() -> dict:
 
 
 @pytest.fixture
+def source() -> dict:
+    return load_source_profile(ROOT / "profiles", "classical-arabic")
+
+
+@pytest.fixture
 def chunker() -> DocumentChunker:
-    # the real engine (chonkie) is a plain dependency — no torch needed
-    return DocumentChunker(ChunkerConfig(engine="chonkie", chunk_chars=900, min_chars=24))
+    return DocumentChunker(ChunkerConfig(chunk_chars=900, min_chars=24))

@@ -1,6 +1,6 @@
 """Number facts + source/translation comparison."""
 
-from tafsir_flow.numbers import NumberFacts, compare_numbers
+from tafsir_flow.nodes.check import NumberFacts, compare_numbers
 
 
 def test_matching_text_has_no_problems():
@@ -28,3 +28,14 @@ def test_arabic_and_ascii_digits_compare_equal():
     source = NumberFacts.from_text("٧٠")
     target = NumberFacts.from_text("70")
     assert compare_numbers(source, target) == []
+
+
+def test_bracket_citation_kept_in_source_shape_has_the_same_numbers():
+    from tafsir_flow.arabic import extract_digits, extract_verse_refs
+
+    for arabic, english in [
+        ("[الْحِجْرِ: ٨٧]", "[al-Ḥijr: 87]"),
+        ("[الأحزاب ٧٠، ٧١]", "[al-Aḥzāb 70, 71]"),
+    ]:
+        assert extract_digits(arabic) == extract_digits(english)
+        assert extract_verse_refs(arabic) == extract_verse_refs(english)

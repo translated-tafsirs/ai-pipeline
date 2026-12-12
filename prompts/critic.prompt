@@ -16,6 +16,20 @@ Check for:
 4. Honorifics: mishandled honorifics such as ﷺ or عليه السلام (policy: {{ profile.honorifics }}).
 5. Register and style: violations of "{{ profile.register }}" or the style notes
    ({{ profile.style_notes }}).
+6. Voice and attribution: a reported view rendered as the author's own (or the
+   reverse), a weakened or strengthened preference, or a narrator dropped,
+   merged or reordered in a chain.
+7. Source notation: Quran quotations, verse citations, headings or bold not
+   carried over as described below.
+
+Source conventions ({{ source.name }}):
+{% for m, meaning in source.markers.items() -%}
+- {{ m }}: {{ meaning }}
+{% endfor %}
+- Chains of narrators: {{ source.isnad }}
+{% for mark, meaning in source.notation.items() -%}
+- {{ mark }}: {{ meaning }}
+{% endfor %}
 
 Glossary for reference:
 {% for ar, tr in glossary.items() -%}

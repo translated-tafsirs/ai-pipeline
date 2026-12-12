@@ -4,30 +4,34 @@
 # ("translator", "critic", "glossary"); each maps to a concrete provider
 # model here, so you can swap providers without touching prompts.
 # API keys come from the environment / .env.
+# max_tokens is the output limit per call. A 3,500-character chunk needs about
+# 2,000 tokens of translation plus notes; models that "think" spend part of
+# the limit on reasoning, so keep headroom. A reply cut off at the limit
+# fails the call (it is never used or recorded).
 model_list:
   - model_name: translator
     litellm_params:
       model: gemini/gemini-3.5-flash
       api_key: os.environ/GEMINI_API_KEY
-      max_tokens: 4096
+      max_tokens: 8192
 
   - model_name: translator-fallback
     litellm_params:
       model: gemini/gemini-3.5-flash
       api_key: os.environ/GEMINI_API_KEY
-      max_tokens: 4096
+      max_tokens: 8192
 
   - model_name: critic
     litellm_params:
       model: gemini/gemini-3.5-flash
       api_key: os.environ/GEMINI_API_KEY
-      max_tokens: 4096
+      max_tokens: 8192
 
   - model_name: glossary
     litellm_params:
       model: gemini/gemini-3.5-flash-lite
       api_key: os.environ/GEMINI_API_KEY
-      max_tokens: 4096
+      max_tokens: 8192
 
 router_settings:
   num_retries: 2

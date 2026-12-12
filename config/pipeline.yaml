@@ -11,40 +11,45 @@ loader:
   # Debug: first N passages only (null = all). CLI --limit overrides.
   limit: null
 
-hygiene:
-  # Strip embedded HTML from entries before chunking (LLM translates prose).
-  strip_html: true
+# Target language: profiles/<code>.yaml. CLI --profile overrides.
+profile: en
+
+# Conventions of the source text (profiles/source/<name>.yaml), shown to every
+# prompt next to the target-language profile.
+source_profile: classical-arabic
 
 chunker:
-  # "chonkie" = RecursiveChunker with Arabic-aware sentence rules;
-  # "character" = dependency-free fixed windows (fallback).
-  engine: chonkie
-  chunk_chars: 900      # max characters per chunk
-  min_chars: 24         # chonkie: drop-at pieces smaller than this
+  # Chonkie RecursiveChunker with Arabic-aware sentence rules.
+  chunk_chars: 3500     # max characters per chunk (most passages fit whole)
+  min_chars: 24         # never keep a piece smaller than this
 
-extraction:
-  # ONE GLiNER2 checkpoint serves both sides by default:
-  #   source side (Arabic) before translation,
-  #   target side (translation) for the terminology coverage check.
-  # Requires the ML stack: pip install "tafsir-flow[ner]"
-  # Without it the run continues glossary-less (degraded mode).
-  model: fastino/gliner2.5-multi-v1
-  target_model: null    # optional per-side override
-  threshold: 0.3        # span confidence floor
-  max_terms: 60         # glossary size cap per run
+glossary:
+  # One LLM call per batch both finds the terms and translates them. New
+  # terms are ADDED to this JSON file (existing entries are never changed),
+  # and every run reads it first. null = <output.dir>/glossary/<language>.json
+  # ("{language}" in a custom path becomes the profile code).
+  path: null
+  batch_chars: 10500    # chunks per glossary call, up to this many characters (3 full chunks)
 
 review:
   max_iterations: 3     # Aggregator <-> Reviewer loop cap
 
 checkpoint:
-  # Save the store after every node step and resume interrupted runs.
-  # CLI: --fresh discards an existing checkpoint; --no-checkpoint disables.
+  # Every LLM result is recorded in <output.dir>/checkpoint/<step>.jsonl,
+  # keyed by a hash of exactly what produced it. A rerun reuses every result
+  # whose inputs are unchanged, so settings that don't affect a result
+  # (output name, review rounds, --limit, timeouts...) never force a redo.
+  # CLI: --fresh ignores earlier results (deletes nothing); --no-checkpoint
+  # disables recording.
   enabled: true
 
 llm:
   config_path: config/llm.yaml
+  max_concurrency: 8    # LLM calls in flight at once
 
 output:
   dir: output
-  # QUL source name of the translation in the exported grouped JSON.
-  translated_source_name: sample_tafsir_en
+  # QUL source name of the translation, also the output file name.
+  # null -> "<source name>_<profile code>", e.g. tafsir-ibn-kathir_en.
+  # CLI --output-name overrides.
+  translated_source_name: null

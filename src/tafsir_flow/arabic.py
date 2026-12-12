@@ -66,8 +66,10 @@ def normalize_term(term: str) -> str:
 def contains_term(haystack: str, term: str) -> bool:
     """True if the normalized ``term`` occurs anywhere in normalized ``haystack``.
 
-    Containment (not word-boundary) matching on purpose: Arabic attaches
-    conjunctions and prepositions to words (wa-), so a boundary match would
-    miss the very occurrences we care about.
+    Used on the TRANSLATION side (is the glossary rendering in the text?).
+    Containment on purpose: it accepts plurals ("prophets" for "prophet")
+    and works for languages without spaces. Arabic terms are found by
+    lemma instead (``term_match.py``), because substrings of short Arabic
+    terms are everywhere (``حد`` in ``حدثنا``).
     """
     return normalize_term(term) in normalize_term(haystack)

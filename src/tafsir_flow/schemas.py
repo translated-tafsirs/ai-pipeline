@@ -5,8 +5,8 @@ Three families of models live here:
 1. **LLM response models** (``Glossary`` / ``Critique`` / ``TafsirTranslation``)
    are referenced from .prompt frontmatter (``response_model: Critique``) and
    enforced by instructor — the LLM literally cannot return the wrong shape.
-2. **Pipeline documents** (``Passage`` / ``Chunk`` / ``TermCandidates``) are the
-   data that flows through the shared store.
+2. **Pipeline documents** (``Passage`` / ``Chunk``) are the data that flows
+   through the shared store.
 3. ``Problem`` extends the critic's draft with the chunk it belongs to, which
    is what the aggregator merges and the reviewer consumes.
 """
@@ -22,13 +22,13 @@ from pydantic import BaseModel, Field
 
 
 class TermPair(BaseModel):
-    arabic: str
-    translation: str
+    arabic: str = Field(description="The term exactly as spelled in the text")
+    translation: str = Field(description="Its canonical translation")
     note: str = ""
 
 
 class Glossary(BaseModel):
-    """Response of the term_translator prompt."""
+    """Response of the glossary prompt: the NEW terms of one batch."""
 
     terms: list[TermPair] = Field(default_factory=list)
 
@@ -36,16 +36,37 @@ class Glossary(BaseModel):
         return {t.arabic: t.translation for t in self.terms}
 
 
-class TafsirTranslation(BaseModel):
-    """Response of the translator prompt (wraps free text to force clean output)."""
+class Uncertainty(BaseModel):
+    """A place where the translator had to choose between readings."""
 
-    translation: str = ""
+    arabic: str = Field(description="The short Arabic excerpt that is ambiguous")
+    rendering: str = Field(default="", description="How it was rendered in the translation")
+    reason: str = Field(
+        description="Why it is uncertain: pronoun reference, polysemy, unclear name, "
+        "doubtful reading, ..."
+    )
+    alternatives: list[str] = Field(
+        default_factory=list, description="Other plausible renderings"
+    )
+
+
+class TafsirTranslation(BaseModel):
+    """Response of the translator prompt."""
+
+    translation: str = Field(default="", description="The translation of the tafsir text only")
+    uncertainties: list[Uncertainty] = Field(
+        default_factory=list,
+        description="Genuine ambiguities only; an empty list when there are none",
+    )
 
 
 class ProblemDraft(BaseModel):
     """One problem as produced by the critic prompt (no chunk stamp yet)."""
 
-    kind: Literal["faithfulness", "terminology", "number", "reference", "style", "other"] = "other"
+    kind: Literal[
+        "faithfulness", "terminology", "number", "reference", "style",
+        "structure", "language", "other",
+    ] = "other"
     severity: Literal["minor", "major"] = "major"
     quote: str = Field(default="", description="Exact offending span from the translation")
     explanation: str = ""
@@ -59,16 +80,9 @@ class Critique(BaseModel):
 
 
 class Problem(ProblemDraft):
-    """A problem stamped with the chunk it belongs to (aggregator input).
-
-    ``round`` records which review round produced it (0 = the initial pass).
-    It is pipeline state, not prompt content — the critic stamps it after the
-    LLM responds, and checkpoint resume uses it to tell this round's
-    critiques apart from a previous round's stale ones.
-    """
+    """A problem stamped with the chunk it belongs to (aggregator input)."""
 
     chunk_id: str = ""
-    round: int = 0
 
     def dedupe_key(self) -> tuple:
         return (self.chunk_id, self.kind, self.quote.strip(), self.explanation.strip())
@@ -101,12 +115,7 @@ class Passage:
 
 @dataclass
 class Chunk:
-    """One chunk of a passage: the unit every batch node actually processes.
-
-    ``review_round`` is pipeline state for checkpoint resume: the review
-    round that last rewrote the translation (-1 = never reviewed). It lets
-    the reviewer skip chunks it already revised this round after a crash.
-    """
+    """One chunk of a passage: the unit every batch node actually processes."""
 
     chunk_id: str                   # "<passage_id>#c<index>"
     passage_id: str
@@ -115,30 +124,10 @@ class Chunk:
     translation: str = ""
     context_ref: str = ""
     verses: str = ""
-    review_round: int = -1
+    uncertainties: list[Uncertainty] = field(default_factory=list)  # from the translator
 
     def as_prompt_dict(self) -> dict:
         return {"text": self.text, "translation": self.translation}
-
-
-@dataclass
-class TermCandidate:
-    """One extracted term with how often it occurred."""
-
-    term: str
-    count: int
-
-
-@dataclass
-class TermCandidates:
-    """Extracted terms for one passage/context — what the glossary prompt sees.
-
-    Passed to templates as ``terms``; Jinja resolves ``terms.context_ref`` and
-    ``terms.candidates`` as attributes.
-    """
-
-    context_ref: str
-    candidates: list[TermCandidate] = field(default_factory=list)
 
 
 # .prompt frontmatter -> response_model classes (instructor structured output)

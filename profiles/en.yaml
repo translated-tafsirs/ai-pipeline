@@ -16,8 +16,12 @@ transliteration: >-
   IJMES-style (ā, ī, ū, q, ḥ, ṣ, ṭ, ḏ); on first mention per passage, give the
   Arabic term in parentheses.
 verse_references: >-
-  Cite as "Q 2:255" with the surah name spelled out (Surah al-Baqarah).
-  Never change or drop ayah numbers.
+  Keep every verse citation where the source has it and in the source's
+  shape: same brackets and punctuation, surah name in IJMES transliteration,
+  Western digits. "[الْحِجْرِ: ٨٧]" becomes "[al-Ḥijr: 87]" and
+  "[الأحزاب ٧٠، ٧١]" becomes "[al-Aḥzāb 70, 71]". Do not convert citations
+  to another style (no "Q 15:87"), do not add citations the source lacks,
+  and never change or drop ayah numbers.
 diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
 glossary: >-
   Use the provided glossary verbatim. Keep the Arabic term in parentheses on
