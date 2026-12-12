@@ -442,7 +442,8 @@ literally cannot return the wrong shape.
   (they were asked about again on every resume); a sanity check for a
   word's meaning in parentheses, which the critic did not catch; the
   terminology check skips terms inside the profile's honorifics (الله in
-  ﷺ, which a Turkish translation renders "(s.a.v.)").
+  ﷺ, which a Turkish translation renders "(s.a.v.)"), and accepts a
+  rendering whose last letter a suffix changed (karşılık in karşılığı).
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

@@ -78,7 +78,12 @@ def contains_term(haystack: str, term: str) -> bool:
     """
     needle = _fold_latin(normalize_term(term))
     needle = _LEADING_ARTICLE.sub("", needle) or needle
-    return needle in _fold_latin(normalize_term(haystack))
+    text = _fold_latin(normalize_term(haystack))
+    if needle in text:
+        return True
+    # A suffix can change the last letter: Turkish karşılık -> karşılığı,
+    # kitap -> kitabı; English prophecy -> prophecies.
+    return len(needle) >= 5 and re.search(re.escape(needle[:-1]) + r"\w\w", text) is not None
 
 
 # Transliteration marks: "tafsīr" also accepts "tafsir", "fatḥa" "fatha",

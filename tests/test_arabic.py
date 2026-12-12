@@ -47,3 +47,10 @@ def test_contains_term_ignores_transliteration_marks():
     assert arabic.contains_term("Abd Allah ibn Masud said", "ʿAbd Allāh ibn Masʿūd")
     assert not arabic.contains_term("its tafsir", "tawḥīd")
     assert arabic.contains_term("قال مُحَمَّد", "محمد")  # Arabic still matches as before
+
+
+def test_contains_term_accepts_a_suffix_that_changes_the_last_letter():
+    assert arabic.contains_term("Bu, inkârlarının karşılığıdır.", "karşılık")
+    assert arabic.contains_term("the prophecies of old", "prophecy")
+    assert not arabic.contains_term("karşı durdu", "karşılık")
+    assert not arabic.contains_term("the dog", "dot")  # short terms stay exact
