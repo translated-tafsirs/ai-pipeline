@@ -380,6 +380,16 @@ literally cannot return the wrong shape.
   translation; only major problems start a rewrite; the lingua language check removed (it misread
   transliterated English as Tagalog); a stricter glossary prompt; Claude (Haiku 5.5) config
   for a demo run, with `structured_mode` (tools or JSON) per model.
+  Then, from repeated runs of the 20-passage demo: the translator first
+  notes what a passage can lose (words it explains, contrasted readings,
+  glosses between verse pieces), then translates; where the text explains
+  a word or a reading, that word is shown in transliteration; plain glosses
+  stay plain English; a glossary term that does not fit its sense in one
+  passage may be translated by sense if the translator records it as an
+  uncertainty naming the glossary rendering (the terminology check then
+  leaves it to the reviewer); equal-length glossary matches resolved the
+  same way on every run (they were in set order, so a rerun could change a
+  prompt and miss the cache); case forms of one term merged.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless
