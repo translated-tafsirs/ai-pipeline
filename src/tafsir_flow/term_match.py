@@ -201,13 +201,13 @@ def term_keys(term: str) -> tuple[frozenset[Key], ...]:
 
 
 def is_noun_phrase(term: str) -> bool:
-    """Every word of the term can be a noun or adjective (or is unknown, i.e.
-    a rare name). False for verbs (آمنوا), relative pronouns (الذين) and
-    particles, which are never glossary terms."""
-    return all(
-        any(nominal or lemma.startswith("=") for lemma, nominal in keys)
-        for keys in term_keys(term)
-    )
+    """The term's first word can be a noun or adjective (or is unknown, i.e.
+    a rare name). False for verbs (آمنوا), relative pronouns (الذين,
+    الذين كفروا) and particles, which are never glossary terms. Only the
+    first word is checked: names have verb-shaped parts (أبو أمية بن يعلى,
+    يزيد بن هارون)."""
+    keys = term_keys(term)
+    return bool(keys) and any(nominal or lemma.startswith("=") for lemma, nominal in keys[0])
 
 
 class TermIndex:

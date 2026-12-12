@@ -108,7 +108,7 @@ def test_article_term_is_read_as_a_noun():
     [
         ("آمنُوا", False), ("الَّذين", False), ("الَّذِينَ كَفَرُوا", False),
         ("الْجَنَّة", True), ("حُرُوف الْمُعْجَم", True), ("قَتَادَةَ", True),  # unknown name
-        ("بَحْرٌ السَّقَّاءُ", True),
+        ("بَحْرٌ السَّقَّاءُ", True), ("أَبُو أُمَيَّةَ بْنُ يَعْلَى", True),  # verb-shaped name part
     ],
 )
 def test_only_noun_phrases_are_terms(term, noun):
