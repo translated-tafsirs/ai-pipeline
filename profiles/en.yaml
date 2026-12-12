@@ -1,43 +1,39 @@
-# English language profile. Injected into every .prompt template as `profile`
-# (attribute access works: profile.register, profile.honorifics, ...).
-# Add profiles/<code>.yaml per target language; select with `--profile`.
+# English style sheet, shown to every prompt as `profile`. Keep it short:
+# every line here is read on every call, and examples get copied.
 
 code: en
 name: English
-register: formal academic prose; dignified, precise, and readable
-audience: educated general readers of Islamic literature
+register: formal, readable academic English
 honorifics:
   "ﷺ": "peace and blessings be upon him"
+  "صلى الله عليه وسلم": "peace and blessings be upon him"
   "عليه السلام": "peace be upon him"
   "عليها السلام": "peace be upon her"
   "رضي الله عنه": "may Allah be pleased with him"
   "رحمه الله": "may Allah have mercy on him"
-transliteration: >-
-  Translate into plain English: never add the Arabic or a transliteration
-  in parentheses after a word. The only exception is a small set of core
-  technical terms that English cannot render without losing their meaning;
-  write these as IJMES transliteration (ā, ī, ū, ʿ, ʾ, ḥ, ṣ, ḍ, ṭ, ẓ, ḏ, ṯ,
-  ḫ) in italics INSTEAD of a translation, e.g. *tawḥīd* (not
-  "monotheism"), *shirk*, *tafsīr*, *ḥadīth*, *sunna*, *fiqh*, *isnād*,
-  *ijmāʿ*, *īmān*. Ordinary religious words are translated (prayer,
-  fasting, worship). Proper names in their common English spelling without
-  diacritics (Ibn Abbas, Abu Hurayra, Mecca, Medina). Never put Arabic
-  script in the translation.
-verse_references: >-
-  Keep every verse citation where the source has it and in the source's
-  shape: same brackets and punctuation, surah name in plain spelling without
-  diacritics, Western digits. "[الْحِجْرِ: ٨٧]" becomes "[al-Hijr: 87]" and
-  "[الأحزاب ٧٠، ٧١]" becomes "[al-Ahzab 70, 71]". Do not convert citations
-  to another style (no "Q 15:87"), do not add citations the source lacks,
-  and never change or drop ayah numbers.
-diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
-glossary: >-
-  Use the provided glossary translations verbatim (adjusting only articles
-  and capitalization to the sentence). No transliteration in parentheses
-  after a glossary term.
-style_notes: >-
-  Always render الله as "Allah", never "God": in the commentary, in Quranic
-  quotations and in the basmala. Prefer established Islamic-studies
-  terminology. Translate Quranic quotations faithfully and mark them as
-  quotations; do not paraphrase them. Preserve all numbers, dates, and proper
-  names exactly as in the source.
+# Fixed renderings, added to the glossary at the start of every run. Like
+# any glossary term, a prompt sees one only when the word occurs in its
+# passage. Untranslated terms are in IJMES transliteration. A term with
+# several senses lists each with when it applies; the translator picks.
+fixed:
+  الله: Allah
+  الرحمن: All-Merciful
+  الرحيم: Ever-Merciful
+  توحيد: tawḥīd
+  شرك: shirk
+  تفسير: tafsīr
+  حديث: ḥadīth
+  فقه: fiqh
+  إسناد: isnād
+  إجماع: ijmāʿ
+  إيمان: īmān
+  سورة: surah
+  سنة:
+    - {translation: sunnah, when: "the Prophet's practice, or a practice laid down"}
+    - {translation: year, when: a period of time}
+style: |-
+  - Use English words wherever English has them (prayer, disbelief, recitation); transliterate a term only when English has no equivalent.
+  - No Arabic script, and no transliteration in parentheses after words.
+  - Names in their common English spelling, without diacritics.
+  - Verse citations stay where the source has them, in the same brackets, with the surah name in plain spelling and Western digits: [الحجر: ٨٧] becomes [al-Hijr: 87].
+  - Use curly quotation marks.

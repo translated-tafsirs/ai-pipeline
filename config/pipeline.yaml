@@ -24,12 +24,16 @@ chunker:
   min_chars: 24         # never keep a piece smaller than this
 
 glossary:
-  # One LLM call per batch both finds the terms and translates them. New
-  # terms are ADDED to this JSON file (existing entries are never changed),
+  # One LLM call per batch finds the new terms; then the terms are decided
+  # (translation, and senses where the places show different ones) from
+  # where they occur in the whole run. New terms are ADDED to this JSON file
+  # (existing entries are never changed),
   # and every run reads it first. null = <output.dir>/glossary/<language>.json
   # ("{language}" in a custom path becomes the profile code).
   path: null
   batch_chars: 10500    # chunks per glossary call, up to this many characters (3 full chunks)
+  decide_terms: 20      # new terms per decision call
+  contexts: 5           # places of each term shown to the decision call
 
 review:
   max_iterations: 3     # Aggregator <-> Reviewer loop cap

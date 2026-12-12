@@ -57,7 +57,9 @@ def prompts() -> PromptLibrary:
 
 @pytest.fixture
 def profile() -> dict:
-    return load_profile(ROOT / "profiles", "en")
+    """The English profile without its fixed renderings, so tests of the
+    pipeline's mechanics do not depend on which terms en.yaml fixes."""
+    return load_profile(ROOT / "profiles", "en") | {"fixed": {}}
 
 
 @pytest.fixture

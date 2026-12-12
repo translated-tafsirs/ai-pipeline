@@ -3,33 +3,20 @@ name: reviewer
 model: translator
 temperature: 0.1
 ---
-You are revising a translation of a classical tafsir passage (Arabic -> {{ profile.name }}).
-A reviewer found the problems listed below. Fix exactly those problems inside the
-current translation while changing as little as possible: keep everything that is
-already correct untouched, keep the glossary bindings, and keep all numbers and
-verse references intact.
+Fix the listed problems in this {{ profile.name }} translation of {{ source.name }}. Change nothing else.
 
-Register: {{ profile.register }}
-Style notes: {{ profile.style_notes }}
-
-Source conventions ({{ source.name }}):
-{% for m, meaning in source.markers.items() -%}
-- {{ m }}: {{ meaning }}
-{% endfor %}
-- Chains of narrators: {{ source.isnad }}
-{% for mark, meaning in source.notation.items() -%}
-- {{ mark }}: {{ meaning }}
-{% endfor %}
-Glossary (must be respected):
-{% for ar, tr in glossary.items() -%}
-- {{ ar }} -> {{ tr }}
-{% else -%}
-- (empty)
-{% endfor %}
-
-Context: the passage comments on Quran {{ entry.context_ref }}.
+Rules the translation must follow:
+{{ profile.style }}
+{{ source.notes }}
+- Honorifics: {% for ar, tr in profile.honorifics.items() %}{{ ar }} → {{ tr }}{{ "; " if not loop.last }}{% endfor %}.
+{% if glossary -%}
+- Glossary:{% for ar, tr in glossary.items() %}
+  - {{ ar }} → {{ tr }}
+{%- endfor %}
+{% endif %}
+The passage comments on Quran {{ entry.context_ref }}:
 <verses>
-{{ entry.verses or "(Quran text not provided)" }}
+{{ entry.verses or "(not provided)" }}
 </verses>
 
 <arabic_source>
@@ -45,8 +32,7 @@ Context: the passage comments on Quran {{ entry.context_ref }}.
 - [{{ p.severity }}] {{ p.kind }}: "{{ p.quote }}" — {{ p.explanation }}{% if p.suggestion %} Suggestion: {{ p.suggestion }}{% endif %}
 {% else -%}
 - (none)
-{% endfor %}
+{% endfor -%}
 </problems>
 
-Return ONLY the corrected full translation, no commentary. Keep its Markdown as it is:
-paragraph breaks (blank lines), "#" headings and **bold**.
+Return only the corrected full translation, keeping its blank lines, "#" headings and **bold**.

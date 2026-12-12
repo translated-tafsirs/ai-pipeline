@@ -8,10 +8,10 @@ agentic review loop, and **resumable runs**: every LLM result is recorded,
 so an interrupted or re-configured run never pays twice for the same work.
 
 ```
-load → chunk → glossary (find + translate terms, saved to a file)
+load → chunk → glossary (find terms per passage, decide them for the book, saved to a file)
      → translate → critique
      → terminology check → number check → sanity check
-     → aggregate ──fix──▶ review ──recheck──▶ critique   (loop, max_iterations rounds)
+     → aggregate ──fix──▶ review ──recheck──▶ critique   (loop while a major problem is open, max_iterations rounds)
                 └──done──▶ export (QUL grouped JSON + review list + run report)
 ```
 
@@ -60,11 +60,42 @@ The store is never saved; resuming works through the result cache (§4).
 
 ## 3. The glossary (`glossary_file.py`, `nodes/glossary.py`)
 
-One LLM call per **batch** of chunks (consecutive chunks of one passage, up
-to `glossary.batch_chars`, 10,500 by default) both *finds* the significant
-terms and *translates* them (`prompts/glossary.prompt`). Each call is told
-which terms in its batch are already in the glossary, so it only returns
-new ones.
+The glossary step works in three parts:
+
+1. **Find.** One LLM call per **batch** of chunks (consecutive chunks of one
+   passage, up to `glossary.batch_chars`, 10,500 by default) lists the
+   batch's new terms, in Arabic only (`prompts/glossary.prompt`). Each call
+   is told which terms in its batch are already in the glossary. CAMeL Tools
+   drops terms that are not in the text or are not noun phrases.
+2. **Places.** The same term proposed by several batches is one candidate.
+   The code finds every place it occurs in the run's text, by lemma and
+   vowel marks, and keeps the count and up to `glossary.contexts` (5)
+   places spread over the text. Only places where the term stands alone
+   count: inside a longer term (الحسن in الحسن البصري) the translator gets
+   the longer one, so those places would mislead the decision. A term
+   found only inside longer terms is dropped.
+3. **Decide.** One call per `glossary.decide_terms` (20) candidates decides
+   each term's translation from those places
+   (`prompts/glossary_decide.prompt`). Where the places show different
+   senses, the term gets one translation per sense, each with a note on
+   when it applies; an ordinary word is left out. A sense that copies
+   the translation of a longer term containing it (الحسن as "Hasan
+   el-Basrî", the rendering of الحسن البصري) says who someone is, not
+   what the text says, and is dropped. A term left without a translation
+   is kept with `"ignore": true`, so a later or resumed run does not ask
+   about it again. A term's translation is
+   so chosen from the whole run, not from the one passage that first
+   mentioned it.
+
+**Senses.** باب is "chapter" in a heading and "category" in من باب. A prompt
+shows such a term with every sense (`chapter (a heading) | category (من
+باب: …)`) and the translator picks; the terminology check accepts any of
+them; the review file's `sense_choices` lists which one each passage used
+(found in the output by the code), so a reviewer can check the pick. Where
+vowel marks or the lemma already tell the senses apart (سُنَّة, سَنَة), the
+matcher separates them; where a fixed phrase does (يوم الدين), a longer
+entry wins. A profile's `fixed` entry can list senses too
+(`سنة: [{translation: sunnah, when: …}, {translation: year, when: …}]`).
 
 The glossary is a JSON file, `output/glossary/<language>.json` by default
 (`glossary.path`). Every run reads it first, and it is saved — atomically,
@@ -73,7 +104,9 @@ translates with one complete glossary. Point several tafsirs at the same
 file and they share their terminology.
 
 * **Add-only.** The pipeline never changes an existing entry. To fix a
-  translation, edit the file; your version is kept and used.
+  translation or add a sense, edit the file; your version is kept and used.
+  A version 1 file (one `"translation"` per entry) still loads, as one
+  sense per entry, and is saved as version 2 (`"senses": [...]`).
 * **To drop a term,** set `"ignore": true` on it. Deleting the entry would
   let the next run add it back.
 * Entries are keyed by the normalized Arabic (no diacritics), so variants
@@ -167,6 +200,7 @@ broken rather than merely imperfect:
 | empty translation | major |
 | prompt text leaked into the output (`<tafsir>`, `# Translation Instructions`, ...) | major |
 | source has 3+ paragraphs, translation has 1 (paragraphs collapsed) | major |
+| a word followed by its meaning in parentheses (`*gışâve* (perde)`), which the profiles forbid | major |
 | different number of headings | minor |
 
 There is deliberately **no length-ratio check**: how long a translation
@@ -181,8 +215,9 @@ successor registered in `flow.py` (the graph engine only *warns* about
 missing ones and quietly ends).
 
 **Dry run, stated honestly.** `--dry-run` uses `EchoLLM` (`llm.py`): the
-"translation" is the source text, the glossary step finds no terms, the
-critic always finds nothing, the reviewer keeps the text unchanged. That
+"translation" is the source text, the glossary step finds no terms (the
+profile's fixed renderings are still added), the terminology check is off,
+the critic always finds nothing, the reviewer keeps the text unchanged. That
 exercises the whole graph, the QUL round trip, the cache, and the number
 checks — but NOT instructor parsing or output quality; those need real API
 keys.
@@ -231,7 +266,7 @@ review, glossary size, LLM calls and cache hits per step), `glossary/<language>.
 | File | Shape |
 |---|---|
 | `<name>.json` | QUL grouped tafsir JSON, same keys and ayah ranges as the source, translated `text` |
-| `<name>_review.json` | `{"version": 1, "passages": [entry, ...]}`, passages in source order (below) |
+| `<name>_review.json` | `{"version": 1, "passages": [entry, ...], "sense_choices": [...]}`, passages in source order (below) |
 | `glossary/<language>.json` | the glossary (§3); hand-editable, `"ignore": true` drops a term |
 | `run_report.json` | summary of the run, for humans and dashboards |
 
@@ -254,6 +289,11 @@ or a *major* problem was still open after the last review round. Each entry:
   ]
 }
 ```
+
+`sense_choices` has one item per chunk in which a glossary term with
+several senses occurs: `{"group_key", "chunk_id", "arabic", "senses":
+[{"translation", "when"}], "used": [translations found in the output]}`.
+An empty `used` means no listed sense was used there.
 
 `group_key` and `ayah_keys` match the keys in `<name>.json`, so a review
 item points straight at the passage to edit. `version` goes up only when an
@@ -294,8 +334,8 @@ reported as problems.
 |---|---|
 | `config/pipeline.yaml` | loader paths, chunk budget, glossary file and batch size, loop cap, checkpointing, LLM concurrency, output |
 | `config/llm.yaml`, `config/llm-claude.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
-| `profiles/<code>.yaml` (`en`, `tr`) | target-language style sheet: register, audience, honorifics, transliteration, verse-reference style |
-| `profiles/source/<name>.yaml` | how the source is written (chosen by `source_profile` in `pipeline.yaml`; default `classical-arabic`): voice markers such as قيل / والصواب, chains of narrators, notation (﴿﴾, `{15}`, `[سورة: n]`, bold, headings), technical terms, honorifics; shown to all four prompts as `source` |
+| `profiles/<code>.yaml` (`en`, `tr`) | target-language style sheet: `register`, `honorifics`, `fixed` (Arabic → fixed rendering, e.g. الله → Allah, توحيد → tawḥīd; added to the glossary each run, so a prompt sees one only where its word occurs; an entry already in the glossary file wins) and `style` (a few short rules). A rule or example in `style` is read on every call and tends to be applied whether or not it fits the passage, so keep it short and general |
+| `profiles/source/<name>.yaml` | how the source is written (chosen by `source_profile` in `pipeline.yaml`; default `classical-arabic`): `notes`: who holds a view (قيل / والصواب), chains of narrators, ﴿﴾ quotations, brackets, headings and bold; shown to the translator, critic and reviewer as `source` |
 | `prompts/*.prompt` | one file per LLM step: YAML frontmatter (logical model, temperature, `response_model`) + Jinja2 body |
 
 Prompts render with Jinja2 `StrictUndefined`: a missing context variable is a
@@ -322,7 +362,7 @@ literally cannot return the wrong shape.
   * Chunk translations are joined with a space, or with none between
     Chinese/Japanese characters (Unicode line-break classes decide this;
     Korean keeps its spaces).
-  * The number check compares digits, so ask for digits in `style_notes`
+  * The number check compares digits, so ask for digits in `style`
     (`70`, not `七十`) if you want numbers checked; Arabic-Indic and Persian
     digits are understood.
 
@@ -368,9 +408,42 @@ literally cannot return the wrong shape.
   validated at load; glossary terms found by lemma (CAMeL Tools) instead of
   substring, longest term winning where terms overlap. Then: a versioned
   review file; a Turkish profile; "Allah" and transliteration rules in the
-  English profile; the lingua language check removed (it misread
+  English profile; shorter prompts (about a third of the words, no example terms) and
+  profiles; fixed renderings that join the glossary instead of
+  being listed in every prompt; glossary terms not found in their passage
+  dropped; the critic no longer sees the glossary (the code checks terms);
+  a leading "the/a/an" not required by the terminology check;
+  glossary terms vetted with CAMeL Tools (only noun phrases; one entry per
+  lemma; glosses in parentheses cut) and matched using the text's vowel
+  marks (الْجِنَّة is not الْجَنَّة); critic problems must quote the
+  translation; only major problems start a rewrite; the lingua language check removed (it misread
   transliterated English as Tagalog); a stricter glossary prompt; Claude (Haiku 5.5) config
   for a demo run, with `structured_mode` (tools or JSON) per model.
+  Then, from repeated runs of the 20-passage demo: the translator first
+  notes what a passage can lose (words it explains, contrasted readings,
+  glosses between verse pieces), then translates; where the text explains
+  a word or a reading, that word is shown in transliteration; plain glosses
+  stay plain English; a glossary term that does not fit its sense in one
+  passage may be translated by sense if the translator records it as an
+  uncertainty naming the glossary rendering (the terminology check then
+  leaves it to the reviewer); equal-length glossary matches resolved the
+  same way on every run (they were in set order, so a rerun could change a
+  prompt and miss the cache); case forms of one term merged. Then: a
+  book-level glossary step (find per passage, decide each term once from
+  the places it occurs in the whole run) and glossary terms with several
+  senses, each with when it applies (glossary file version 2; the review
+  file's `sense_choices`); a term written with ال read with the article
+  (الباب is باب, not أَلْباب), and by its own lemma only (الآخرة no longer
+  matches الآخر in اليوم الآخر); a term's places leave out where it is part
+  of a longer term (al-Hasan was decided as "al-Hasan al-Basri" from الحسن
+  البصري and added the nisba to every al-Hasan), and close occurrences
+  share one place; a term's sense that copies a longer term's translation
+  dropped; terms decided to need no fixed translation kept as ignored
+  (they were asked about again on every resume); a sanity check for a
+  word's meaning in parentheses, which the critic did not catch; the
+  terminology check skips terms inside the profile's honorifics (الله in
+  ﷺ, which a Turkish translation renders "(s.a.v.)"), and accepts a
+  rendering whose last letter a suffix changed (karşılık in karşılığı).
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

@@ -25,11 +25,13 @@ ROLE      Verification against the source.
 READS     CHUNKS, GLOSSARY
 WRITES    PROBLEMS["terminology"] / PROBLEMS["numbers"] / PROBLEMS["sanity"]
 NOTE      Pure code (no LLM); all three run every review round.
+DRY RUN   The terminology check is off (the echo translation is Arabic).
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -88,30 +90,85 @@ def compare_numbers(source: NumberFacts, target: NumberFacts) -> list[str]:
     return problems
 
 
+def senses_used(translation: str, entry) -> list[str]:
+    """The entry's translations that occur in ``translation``."""
+    return [t for t in entry.translations if contains_term(translation, t)]
+
+
+def _departure_recorded(chunk, glossary, entry) -> bool:
+    """Whether the translator recorded an uncertainty about this very term:
+    one whose Arabic contains it and whose reason or alternatives name a
+    glossary translation it departs from. An uncertainty about another word
+    of the same phrase does not excuse the term."""
+    for u in chunk.uncertainties:
+        if entry.arabic not in glossary.relevant(u.arabic):
+            continue
+        said = " ".join([u.reason, *u.alternatives])
+        if any(contains_term(said, t) for t in entry.translations):
+            return True
+    return False
+
+
+# Vowel marks, Quranic signs and tatweel: skipped when matching a phrase.
+_MARK_CHARS = "\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640"
+_MARK_RE = re.compile(f"[{_MARK_CHARS}]")
+_ARABIC_RE = re.compile("[\u0621-\u064a]")
+
+
+def without_phrases(text: str, phrases) -> str:
+    """``text`` with each of ``phrases`` removed, whatever vowel marks
+    either is written with (a ligature such as ﷺ too)."""
+    for phrase in phrases:
+        text = text.replace(phrase, " ")
+        phrase = unicodedata.normalize("NFKC", phrase)
+        letters = [ch for ch in phrase if not _MARK_RE.fullmatch(ch) and not ch.isspace()]
+        if not letters or not _ARABIC_RE.search(phrase):
+            continue
+        marks = f"[{_MARK_CHARS}]*"
+        pattern = (marks + r"\s*").join(re.escape(ch) for ch in letters) + marks
+        text = re.sub(pattern, " ", text)
+    return text
+
+
 class TerminologyCheckNode(AsyncNode):
+    def __init__(self, *, enabled: bool = True, honorifics=()) -> None:
+        """``enabled=False`` in a dry run: the echo "translation" is the
+        Arabic, so every fixed rendering (Allah, ...) would be reported.
+        ``honorifics``: the profile's Arabic honorific phrases, which have
+        their own rendering ((s.a.v.)), so a term inside one (الله in صلى
+        الله عليه وسلم) is not looked for in the translation."""
+        super().__init__()
+        self.enabled = enabled
+        self.honorifics = tuple(honorifics)
+
     async def prep_async(self, shared: dict) -> dict:
         return {"chunks": shared[Store.CHUNKS], "glossary": shared[Store.GLOSSARY]}
 
     async def exec_async(self, prep: dict) -> list[Problem]:
         problems: list[Problem] = []
         glossary: GlossaryFile = prep["glossary"]
+        if not self.enabled:
+            return problems
         for chunk in prep["chunks"]:
             if not chunk.translation.strip():
                 continue
-            for arabic_term, translation in glossary.relevant(chunk.text).items():
-                if contains_term(chunk.translation, translation):
-                    continue
+            for entry in glossary.occurring(without_phrases(chunk.text, self.honorifics)):
+                if senses_used(chunk.translation, entry):
+                    continue  # any sense will do; the translator picks
+                if _departure_recorded(chunk, glossary, entry):
+                    continue  # translated by its sense here on purpose: the reviewer decides
+                shown = " or ".join(f"'{t}'" for t in entry.translations)
                 problems.append(
                     Problem(
                         chunk_id=chunk.chunk_id,
                         kind="terminology",
                         severity="major",
-                        quote=translation,
+                        quote=entry.translations[0],
                         explanation=(
-                            f"Glossary binds '{arabic_term}' to '{translation}', "
+                            f"Glossary binds '{entry.arabic}' to {shown}, "
                             f"but the translation does not use it here."
                         ),
-                        suggestion=f"Use '{translation}' for '{arabic_term}'.",
+                        suggestion=f"Use {shown} for '{entry.arabic}'.",
                     )
                 )
         return problems
@@ -161,6 +218,10 @@ _LEAK_MARKERS = (
 )
 _PARAGRAPH_SPLIT = re.compile(r"\n\s*\n")
 _HEADING = re.compile(r"(?m)^#{1,6} ")
+# An italic word with its meaning in parentheses: *gışâve* (perde). The
+# profiles forbid parentheses after words; a folio mark like (fol. 4) has
+# digits and is left alone.
+_PARENTHESIZED_GLOSS = re.compile(r"\*[^*\n]+\*\s*\((?=[^()\d\n]*\))[^()\n]{1,60}\)")
 
 
 def _paragraphs(text: str) -> int:
@@ -197,6 +258,16 @@ def sanity_problems(chunk: Chunk) -> list[Problem]:
             "major", "structure",
             f"The source has {source_paragraphs} paragraphs but the translation is one "
             "block; keep the blank lines between paragraphs.",
+        ))
+
+    glosses = [m.group(0) for m in _PARENTHESIZED_GLOSS.finditer(translation)]
+    if glosses:
+        found.append(problem(
+            "major", "style",
+            "A word is followed by its meaning in parentheses ("
+            + "; ".join(glosses[:3])
+            + "); write the meaning in the sentence instead, without parentheses.",
+            glosses[0],
         ))
 
     source_headings = len(_HEADING.findall(chunk.text))

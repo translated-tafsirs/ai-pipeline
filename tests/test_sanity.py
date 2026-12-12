@@ -100,3 +100,48 @@ def test_profile_missing_keys_fail_at_load(tmp_path):
     (tmp_path / "zh.yaml").write_text("code: zh\nname: Chinese\n", encoding="utf-8")
     with pytest.raises(ValueError, match="register"):
         load_profile(tmp_path, "zh")
+
+
+def test_terminology_check_leaves_a_term_the_translator_marked_uncertain():
+    # باب is "chapter" in a heading, but مِنْ بَابِ الْمُلْك is "from the sense
+    # of kingship": the translator records the deviation for the reviewer.
+    from tafsir_flow.glossary_file import GlossaryFile
+    from tafsir_flow.nodes.check import TerminologyCheckNode
+    from tafsir_flow.schemas import TermPair, Uncertainty
+
+    glossary = GlossaryFile(language="en")
+    glossary.add([TermPair(arabic="باب", translation="chapter")], "book")
+
+    def chunk(uncertainties):
+        return Chunk(chunk_id="p#c0", passage_id="p", index=0,
+                     text="فهو من باب الملك", translation="it is from the sense of kingship",
+                     uncertainties=uncertainties)
+
+    def problems(c):
+        node = TerminologyCheckNode()
+        return asyncio.run(node.exec_async({"chunks": [c], "glossary": glossary}))
+
+    assert [p.kind for p in problems(chunk([]))] == ["terminology"]
+    marked = Uncertainty(arabic="من باب الملك", rendering="from the sense of kingship",
+                         reason="glossary \"chapter\" does not fit")
+    assert problems(chunk([marked])) == []
+    # An uncertainty about another word of the phrase does not excuse it.
+    other = Uncertainty(arabic="من باب الملك", rendering="kingship",
+                        reason="الملك may be kingship or possession")
+    assert [p.kind for p in problems(chunk([other]))] == ["terminology"]
+
+
+def test_meaning_in_parentheses_after_a_word_is_a_problem():
+    glossed = "Muhammed dedi ki: *gışâve* (perde), yani örtü."
+    assert _kinds(sanity_problems(_chunk(ARABIC, glossed))) == [("style", "major")]
+    assert sanity_problems(_chunk(ARABIC, "Muhammed dedi ki: *gışâve*, yani örtü.")) == []
+    assert sanity_problems(_chunk(ARABIC, "He said: *alif lām mīm* (fol. 4) and more.")) == []
+
+
+def test_a_term_inside_an_honorific_is_not_looked_for():
+    from tafsir_flow.nodes.check import without_phrases
+
+    text = "عَنْ رَسُولِ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ أنه قال ﷺ"
+    stripped = without_phrases(text, ["صلى الله عليه وسلم", "ﷺ"])
+    assert "صَلَّى" not in stripped and "ﷺ" not in stripped and "رَسُولِ اللَّهِ" in stripped
+    assert without_phrases("قال الله", ["صلى الله عليه وسلم"]) == "قال الله"

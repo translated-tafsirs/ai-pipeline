@@ -44,7 +44,9 @@ class AggregatorNode(AsyncNode):
     async def post_async(self, shared: dict, merged: list[Problem], _) -> str:
         shared[Store.LAST_PROBLEMS] = merged
         rounds = shared.get(Store.ITER, 0)
-        if merged and rounds < self.config.max_iterations:
+        # only a major problem is worth a rewrite: minor ones (style notes) are
+        # recorded but never send a passage back
+        if any(p.severity == "major" for p in merged) and rounds < self.config.max_iterations:
             shared[Store.ITER] = rounds + 1
             return "fix"
         # clean, or problems remain after the last round: they are open and

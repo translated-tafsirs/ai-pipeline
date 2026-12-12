@@ -40,8 +40,10 @@ class ChunkerConfig(BaseModel):
 class GlossaryConfig(BaseModel):
     """The persistent glossary (glossary_file.py, nodes/glossary.py).
 
-    One LLM call per batch of chunks both finds the terms and translates
-    them; new terms are added to a JSON file that every run reads first.
+    One LLM call per batch of chunks finds the new terms; then one call per
+    group of terms decides their translations (and senses) from the places
+    they occur in the whole run. New terms are added to a JSON file that
+    every run reads first.
     """
 
     # None -> <output.dir>/glossary/<profile code>.json. "{language}" in a
@@ -49,6 +51,9 @@ class GlossaryConfig(BaseModel):
     path: Path | None = None
     # one glossary call covers consecutive chunks of a passage up to this size
     batch_chars: int = Field(default=10500, ge=500)
+    # terms decided per call, and places of each term shown to that call
+    decide_terms: int = Field(default=20, ge=1)
+    contexts: int = Field(default=5, ge=1)
 
 
 class ReviewConfig(BaseModel):
@@ -141,10 +146,7 @@ def _resolve(path: Path, root: Path) -> Path:
 # Every key the prompts read from a target profile. ``code`` is an ISO 639-1
 # language code ("en", "zh", "ur"; "pt-BR" is fine): it names the glossary
 # and output files.
-PROFILE_KEYS = (
-    "code", "name", "register", "audience", "honorifics", "transliteration",
-    "verse_references", "diacritics", "glossary", "style_notes",
-)
+PROFILE_KEYS = ("code", "name", "register", "honorifics", "fixed", "style")
 
 
 def load_profile(profiles_dir: Path, code: str) -> dict:
@@ -173,7 +175,7 @@ def load_source_profile(profiles_dir: Path, name: str) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Unknown source profile '{name}' (expected {path})")
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    required = ("name", "register", "markers", "isnad", "notation", "terminology", "honorifics")
+    required = ("name", "notes")
     missing = [k for k in required if not isinstance(data, dict) or k not in data]
     if missing:
         raise ValueError(f"Source profile {path} is missing: {', '.join(missing)}")

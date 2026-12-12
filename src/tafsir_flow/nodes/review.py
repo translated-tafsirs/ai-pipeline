@@ -47,7 +47,11 @@ class ReviewerNode(AsyncNode):
         for problem in shared[Store.LAST_PROBLEMS]:
             if problem.chunk_id in by_id:
                 per_chunk.setdefault(problem.chunk_id, []).append(problem)
-        work = [(by_id[chunk_id], problems) for chunk_id, problems in per_chunk.items()]
+        # a chunk is rewritten only for a major problem (its minor ones ride along)
+        work = [
+            (by_id[chunk_id], problems) for chunk_id, problems in per_chunk.items()
+            if any(p.severity == "major" for p in problems)
+        ]
         return {"work": work, "glossary": shared[Store.GLOSSARY]}
 
     async def exec_async(self, prep: dict) -> list[str]:

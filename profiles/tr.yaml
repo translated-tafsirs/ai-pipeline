@@ -1,13 +1,9 @@
-# Turkish language profile, in the conventions of Diyanet İşleri Başkanlığı
-# publications. Select with `--profile tr`. Have a Turkish reader check the
-# first passages: the conventions below are a starting point.
+# Turkish style sheet (Diyanet conventions), shown to every prompt as
+# `profile`. Have a Turkish reader check the first passages.
 
 code: tr
 name: Turkish
-register: >-
-  formal, dignified and readable modern Turkish, in the style of Diyanet
-  İşleri Başkanlığı publications
-audience: educated Turkish readers of Islamic literature
+register: formal, readable modern Turkish in the style of Diyanet İşleri Başkanlığı publications
 honorifics:
   "ﷺ": "(s.a.v.)"
   "صلى الله عليه وسلم": "(s.a.v.)"
@@ -17,28 +13,19 @@ honorifics:
   "رضي الله عنها": "(r.a.)"
   "رضي الله عنهم": "(r.a.)"
   "رحمه الله": "(rahimehullâh)"
-transliteration: >-
-  TDV İslâm Ansiklopedisi (DİA) style. Established Turkish Islamic terms are
-  used as Turkish words (tefsir, hadis, sünnet, namaz, oruç, zekât, iman,
-  şirk). Proper names in their established Turkish spelling (İbn Abbas,
-  Ebû Hüreyre, Mekke, Medine). Never add the Arabic or a transliteration
-  in parentheses after a word. A technical term WITHOUT an established
-  Turkish equivalent is written in DİA transliteration INSTEAD of a
-  translation. Never put Arabic script in the translation.
-verse_references: >-
-  Keep every verse citation where the source has it and in the source's
-  shape: same brackets and punctuation, surah name in Diyanet spelling,
-  Western digits. "[الْحِجْرِ: ٨٧]" becomes "[Hicr: 87]" and
-  "[الأحزاب ٧٠، ٧١]" becomes "[Ahzâb 70, 71]". Do not convert citations to
-  another style, do not add citations the source lacks, and never change or
-  drop ayah numbers.
-diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
-glossary: >-
-  Use the provided glossary translations verbatim; Turkish case and
-  possessive suffixes may be added (tefsiri, Allah'ın). No transliteration
-  in parentheses after a glossary term.
-style_notes: >-
-  Always render الله as "Allah". Translate Quranic quotations faithfully, in
-  the manner of the Diyanet meal, and mark them as quotations; do not
-  paraphrase them. Preserve all numbers, dates, and proper names exactly as
-  in the source; write numbers in digits where the source uses digits.
+# Fixed renderings, added to the glossary at the start of every run. Like
+# any glossary term, a prompt sees one only when the word occurs in its
+# passage.
+fixed:
+  الله: Allah
+  الرحمن: Rahmân
+  الرحيم: Rahîm
+  سورة: sure
+  سنة:
+    - {translation: sünnet, when: "Peygamber'in uygulaması ya da konulmuş bir uygulama"}
+    - {translation: yıl, when: bir zaman süresi}
+style: |-
+  - Use established Turkish Islamic terms and Turkish spellings of names. A term with no Turkish equivalent is written in DİA transliteration instead of translated.
+  - No Arabic script, and no transliteration in parentheses after words.
+  - Verse citations stay where the source has them, in the same brackets, with the surah name in Diyanet spelling and Western digits: [الحجر: ٨٧] becomes [Hicr: 87].
+  - Glossary terms may take Turkish suffixes.

@@ -28,12 +28,41 @@ class TermPair(BaseModel):
 
 
 class Glossary(BaseModel):
-    """Response of the glossary prompt: the NEW terms of one batch."""
+    """A list of term/translation pairs (the profile's fixed renderings, tests)."""
 
     terms: list[TermPair] = Field(default_factory=list)
 
     def as_dict(self) -> dict[str, str]:
         return {t.arabic: t.translation for t in self.terms}
+
+
+class FoundTerms(BaseModel):
+    """Response of the glossary prompt: the NEW terms of one batch, in Arabic."""
+
+    terms: list[str] = Field(
+        default_factory=list, description="Each term exactly as spelled in the text"
+    )
+
+
+class Sense(BaseModel):
+    """One translation of a glossary term, and when it applies."""
+
+    translation: str = Field(description="The translation in this sense")
+    when: str = Field(
+        default="", description="How to recognize this sense; empty when the term has one sense"
+    )
+
+
+class TermDecision(BaseModel):
+    arabic: str = Field(description="The term exactly as given")
+    is_term: bool = Field(default=True, description="False for an ordinary word")
+    senses: list[Sense] = Field(default_factory=list)
+
+
+class TermDecisions(BaseModel):
+    """Response of the glossary_decide prompt: one decision per term shown."""
+
+    terms: list[TermDecision] = Field(default_factory=list)
 
 
 class Uncertainty(BaseModel):
@@ -51,8 +80,13 @@ class Uncertainty(BaseModel):
 
 
 class TafsirTranslation(BaseModel):
-    """Response of the translator prompt."""
+    """Response of the translator prompt. ``notes`` comes first so the model
+    writes it before the translation; it is not exported."""
 
+    notes: str = Field(
+        default="",
+        description="Written first, briefly: what in this passage a translation can lose",
+    )
     translation: str = Field(default="", description="The translation of the tafsir text only")
     uncertainties: list[Uncertainty] = Field(
         default_factory=list,
@@ -133,6 +167,8 @@ class Chunk:
 # .prompt frontmatter -> response_model classes (instructor structured output)
 RESPONSE_MODELS: dict[str, type[BaseModel]] = {
     "Glossary": Glossary,
+    "FoundTerms": FoundTerms,
+    "TermDecisions": TermDecisions,
     "Critique": Critique,
     "TafsirTranslation": TafsirTranslation,
 }

@@ -12,7 +12,15 @@ from tafsir_flow.flow import run_pipeline
 from tafsir_flow.glossary_file import GlossaryError, GlossaryFile
 from tafsir_flow.llm import EchoLLM, _tafsir_source
 from tafsir_flow.nodes.glossary import make_batches
-from tafsir_flow.schemas import Chunk, Glossary, TafsirTranslation, TermPair
+from tafsir_flow.schemas import (
+    Chunk,
+    FoundTerms,
+    Sense,
+    TafsirTranslation,
+    TermDecision,
+    TermDecisions,
+    TermPair,
+)
 from tafsir_flow.store import Store
 
 # ------------------------------------------------------------ the file
@@ -24,7 +32,7 @@ def test_add_is_add_only_and_merges_diacritic_variants():
     # same term without diacritics, different proposed translation: ignored
     assert g.add([TermPair(arabic="الرحمن", translation="the Compassionate")], "b") == 0
     (entry,) = g.entries.values()
-    assert entry.translation == "the Most Merciful"
+    assert entry.translations == ["the Most Merciful"]
     assert entry.sources == ["a", "b"]
 
 
@@ -53,7 +61,7 @@ def test_save_load_roundtrip_is_pretty_and_sorted(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert text.startswith("{\n  ") and "موسى" in text  # indented, not \u-escaped
     assert list(json.loads(text)["entries"]) == sorted(g.entries)
-    assert GlossaryFile.load(path, "en") == g
+    assert GlossaryFile.load(path, "en").model_dump() == g.model_dump()
 
 
 def test_missing_file_is_an_empty_glossary(tmp_path):
@@ -110,19 +118,27 @@ TERMS = {
 
 
 class TermLLM(EchoLLM):
-    """Echo LLM whose glossary step 'finds' the TERMS present in its batch."""
+    """Echo LLM whose glossary step 'finds' the TERMS present in its batch
+    and decides them as TERMS says."""
 
     def __init__(self) -> None:
         super().__init__()
         self.glossary_calls = 0
+        self.decide_prompts: list[str] = []
         self.translator_prompts: list[str] = []
 
     async def structured(self, spec, prompt, response_model):
-        if response_model is Glossary:
+        if response_model is FoundTerms:
             self.glossary_calls += 1
             text = _tafsir_source(prompt)
-            return Glossary(terms=[TermPair(arabic=ar, translation=tr)
-                                   for ar, tr in TERMS.items() if ar in text])
+            return FoundTerms(terms=[ar for ar in TERMS if ar in text])
+        if response_model is TermDecisions:
+            self.glossary_calls += 1
+            self.decide_prompts.append(prompt)
+            return TermDecisions(terms=[
+                TermDecision(arabic=ar, senses=[Sense(translation=tr)])
+                for ar, tr in TERMS.items() if f'arabic="{ar}"' in prompt
+            ])
         if response_model is TafsirTranslation:
             self.translator_prompts.append(prompt)
         return await super().structured(spec, prompt, response_model)
@@ -143,7 +159,7 @@ def test_glossary_is_built_saved_and_used_by_the_translator(settings, prompts, p
     assert shared[Store.RUN_REPORT]["glossary_terms_added"] == 3
     # the translator sees exactly its own chunk's terms
     fatiha_4 = next(p for p in llm.translator_prompts if "مالك يوم الدين أي" in p)
-    assert "مالك يوم الدين -> Master of the Day of Judgment" in fatiha_4
+    assert "مالك يوم الدين → Master of the Day of Judgment" in fatiha_4
     assert "the Straight Path" not in fatiha_4
 
 
@@ -161,7 +177,7 @@ def test_hand_edit_is_kept_and_retranslates_only_affected_chunks(settings, promp
     _run(settings, prompts, profile, TermLLM())
     path = settings.output.dir / "glossary" / "en.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["entries"]["الصراط المستقيم"]["translation"] = "the Upright Path"
+    data["entries"]["الصراط المستقيم"]["senses"][0]["translation"] = "the Upright Path"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     llm = TermLLM()
@@ -185,3 +201,28 @@ def test_ignored_term_is_not_added_back(settings, prompts, profile):
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["entries"]["الرحمن"]["ignore"] is True
     assert "الرحمن" not in shared[Store.GLOSSARY].relevant("الرحمن")
+
+
+def test_profile_fixed_renderings_join_the_glossary(settings, prompts, profile):
+    fixed = {"الرحيم": "Ever-Merciful", "توحيد": "tawḥīd"}
+    llm = TermLLM()
+    shared = _run(settings, prompts, profile | {"fixed": fixed}, llm)
+
+    saved = GlossaryFile.load(settings.output.dir / "glossary" / "en.json", "en")
+    assert saved.relevant("الرحيم") == {"الرحيم": "Ever-Merciful"}
+    assert shared[Store.GLOSSARY].relevant("التوحيد") == {"توحيد": "tawḥīd"}
+    # a prompt sees a fixed term only where its word occurs: توحيد is in no passage
+    assert not any("tawḥīd" in p for p in llm.translator_prompts)
+    fatiha_3 = next(p for p in llm.translator_prompts if "الرحمن والرحيم اسمان" in p)
+    assert "الرحيم → Ever-Merciful" in fatiha_3
+
+
+def test_glossary_file_entry_wins_over_profile_fixed(settings, prompts, profile):
+    path = settings.output.dir / "glossary" / "en.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    edited = GlossaryFile(language="en")
+    edited.add([TermPair(arabic="الرحيم", translation="Most Merciful")], source="reviewer")
+    edited.save(path)
+
+    shared = _run(settings, prompts, profile | {"fixed": {"الرحيم": "Ever-Merciful"}}, TermLLM())
+    assert shared[Store.GLOSSARY].relevant("الرحيم") == {"الرحيم": "Most Merciful"}
