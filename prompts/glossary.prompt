@@ -10,16 +10,28 @@ Arabic into {{ profile.name }} (register: {{ profile.register }}).
 Read the tafsir text below (it comments on Quran {{ context_ref }}) and do two
 things in one pass:
 
-1. Find the significant terms: religious, theological, Quranic, legal,
-   historical, or linguistic terms and expressions that must be translated the
-   same way every time. Include names of people, places, groups, and books;
-   divine names and attributes; titles; technical terms of tafsir, hadith,
-   grammar, and law; and distinctive fixed expressions. Exclude ordinary
-   descriptive language.
+1. Find the terms that must be translated the same way every time:
+   - technical terms of tafsir, hadith, law, theology, grammar, and the
+     Quranic sciences;
+   - names of people, places, groups, and books; divine names and
+     attributes; titles;
+   - fixed formulas and expressions used as terms.
+   Do NOT include:
+   - ordinary words, verbs, or verb forms (قال، نعبد، نستعين);
+   - quotations from the Quran, or parts of verses (they are translated
+     where they occur, not from the glossary);
+   - whole sentences or descriptive phrases;
+   - words used here in their everyday sense.
 2. Give each term its canonical {{ profile.name }} translation, to be used
-   verbatim everywhere it appears. Prefer the established Islamic-studies
-   rendering; transliterate proper names ({{ profile.transliteration }}).
-   Add a short note only when the choice is genuinely ambiguous.
+   verbatim everywhere the term appears in ANY passage, not only this one.
+   Translate the term's general meaning as a term. If a word is a technical
+   term only in some contexts (القراءة: "reading" in general, a "variant
+   reading" only in qirāʾāt), give the general meaning and put the special
+   sense in the note, or leave the word out. Prefer the established
+   Islamic-studies rendering; transliterate proper names
+   ({{ profile.transliteration }}). A term that contains a term already in
+   the glossary must use that term's translation. Add a short note only
+   when the choice is genuinely ambiguous.
 
 The source is {{ source.name }}: {{ source.register }}
 Terminology: {{ source.terminology }}

@@ -1,0 +1,45 @@
+# LiteLLM Router configuration for Claude (used by config/demo.yaml).
+#
+# Paid from the Claude API credits included in a Claude Max plan: link a
+# Claude Console organization in claude.ai (Settings > Billing > API credits),
+# create an API key in that organization and put it in .env as
+# ANTHROPIC_API_KEY. When the credits run out, requests stop; nothing is
+# charged unless you add a payment method or buy credits in the Console.
+#
+# Claude Haiku 5.5 thinks before answering (adaptive thinking is always on),
+# and the thinking counts against max_tokens, so keep headroom: a 3,500
+# character chunk needs about 2,000 tokens of translation.
+# To compare with Claude Sonnet 5.5, change a model to
+# anthropic/claude-sonnet-5-5 and set its structured_mode to json (Sonnet 5.5
+# does not accept the forced tool call that "tools" uses).
+model_list:
+  - model_name: translator
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      max_tokens: 16000
+
+  - model_name: critic
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      max_tokens: 16000
+
+  - model_name: glossary
+    litellm_params:
+      model: anthropic/claude-haiku-5-5
+      api_key: os.environ/ANTHROPIC_API_KEY
+      max_tokens: 16000
+
+# "tools" (default) or "json", for every model or per logical name, e.g.
+#   structured_mode: {default: tools, critic: json}
+# Switch to json if a run fails with an error about tool_choice or tools.
+structured_mode: tools
+
+router_settings:
+  num_retries: 3
+  timeout: 300
+
+litellm_settings:
+  # Claude Haiku/Sonnet 5.5 reject temperature; LiteLLM drops it.
+  drop_params: true

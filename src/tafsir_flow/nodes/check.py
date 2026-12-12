@@ -169,6 +169,10 @@ _PARAGRAPH_SPLIT = re.compile(r"\n\s*\n")
 _HEADING = re.compile(r"(?m)^#{1,6} ")
 # Shorter texts carry too little signal for language identification.
 _MIN_CHARS_FOR_LANGUAGE = 200
+# Parenthesized transliterations such as "(al-raḥma al-ʿāmma)" make lingua
+# read transliteration-heavy English as Tagalog or Danish; they are dropped
+# before detection.
+_PARENTHESIZED = re.compile(r"\([^()]*\)")
 
 
 def _paragraphs(text: str) -> int:
@@ -234,8 +238,9 @@ def sanity_problems(chunk: Chunk, language) -> list[Problem]:
             f"translation {target_headings}; keep each heading as a heading.",
         ))
 
-    if language is not None and len(translation) >= _MIN_CHARS_FOR_LANGUAGE:
-        detected = _language_detector().detect_language_of(translation)
+    prose = " ".join(_PARENTHESIZED.sub(" ", translation).split())
+    if language is not None and len(prose) >= _MIN_CHARS_FOR_LANGUAGE:
+        detected = _language_detector().detect_language_of(prose)
         if detected is not None and detected != language:
             found.append(problem(
                 "major", "language",

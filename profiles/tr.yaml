@@ -1,0 +1,44 @@
+# Turkish language profile, in the conventions of Diyanet İşleri Başkanlığı
+# publications. Select with `--profile tr`. Have a Turkish reader check the
+# first passages: the conventions below are a starting point.
+
+code: tr
+name: Turkish
+register: >-
+  formal, dignified and readable modern Turkish, in the style of Diyanet
+  İşleri Başkanlığı publications
+audience: educated Turkish readers of Islamic literature
+honorifics:
+  "ﷺ": "(s.a.v.)"
+  "صلى الله عليه وسلم": "(s.a.v.)"
+  "عليه السلام": "(a.s.)"
+  "عليها السلام": "(a.s.)"
+  "رضي الله عنه": "(r.a.)"
+  "رضي الله عنها": "(r.a.)"
+  "رضي الله عنهم": "(r.a.)"
+  "رحمه الله": "(rahimehullâh)"
+transliteration: >-
+  TDV İslâm Ansiklopedisi (DİA) style. Established Turkish Islamic terms are
+  used as Turkish words (tefsir, hadis, sünnet, namaz, oruç, zekât, iman,
+  şirk). Proper names in their established Turkish spelling (İbn Abbas,
+  Ebû Hüreyre, Mekke, Medine). A technical term WITHOUT an established
+  Turkish equivalent is followed by its DİA transliteration in parentheses
+  on its first mention in each passage only. Never put Arabic script in the
+  translation.
+verse_references: >-
+  Keep every verse citation where the source has it and in the source's
+  shape: same brackets and punctuation, surah name in Diyanet spelling,
+  Western digits. "[الْحِجْرِ: ٨٧]" becomes "[Hicr: 87]" and
+  "[الأحزاب ٧٠، ٧١]" becomes "[Ahzâb 70, 71]". Do not convert citations to
+  another style, do not add citations the source lacks, and never change or
+  drop ayah numbers.
+diacritics: render Quranic quotations cleanly without tashkeel; set them off as quotations
+glossary: >-
+  Use the provided glossary translations verbatim; Turkish case and
+  possessive suffixes may be added (tefsiri, Allah'ın), with the parentheses
+  rule of transliteration.
+style_notes: >-
+  Always render الله as "Allah". Translate Quranic quotations faithfully, in
+  the manner of the Diyanet meal, and mark them as quotations; do not
+  paraphrase them. Preserve all numbers, dates, and proper names exactly as
+  in the source; write numbers in digits where the source uses digits.

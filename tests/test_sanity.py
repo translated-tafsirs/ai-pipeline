@@ -71,6 +71,26 @@ def test_untranslated_arabic_is_the_wrong_language():
     assert "Arabic" in problems[0].explanation
 
 
+# A real Gemini translation that lingua read as Tagalog before the
+# parenthesized transliterations were dropped from the language check.
+TRANSLITERATED = (
+    "The All-Merciful (al-Raḥmān) and the Ever-Merciful (al-Raḥīm) are two of the Names "
+    "of God, exalted is He (asmāʾ Allāh taʿālā), that point to His vast mercy, which "
+    "encompasses all things. Thus, the All-Merciful is the possessor of general mercy "
+    "(al-raḥma al-ʿāmma), which reaches all created beings in their entirety, and the "
+    "Ever-Merciful is the possessor of special mercy (al-raḥma al-khāṣṣa), which reaches "
+    "the believers."
+)
+
+
+def test_parenthesized_transliteration_does_not_change_the_language():
+    assert sanity_problems(_chunk(ARABIC, TRANSLITERATED), EN) == []
+    tr = _target_language("tr")
+    assert _kinds(sanity_problems(_chunk(ARABIC, TRANSLITERATED), tr)) == [
+        ("language", "major")
+    ]
+
+
 def test_chinese_target_is_recognised():
     zh = _target_language("zh")
     assert sanity_problems(_chunk(ARABIC, CHINESE), zh) == []
