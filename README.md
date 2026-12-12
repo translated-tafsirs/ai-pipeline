@@ -114,6 +114,10 @@ file and they share their terminology.
   earlier batch in the text wins, so results don't depend on timing.
 * Prompts get only the entries that occur in their chunk, so they stay
   small however large the glossary grows.
+* **To skip the glossary step,** set `glossary.enabled: false` or pass
+  `--no-glossary`. No glossary LLM calls are made; prompts get only the
+  profile's fixed terms and the entries already in the file. Terms and
+  names are then less consistent across the book.
 * **Terms are found by lemma, not by substring** (`term_match.py`, with the
   [CAMeL Tools](https://github.com/CAMeL-Lab/camel_tools) morphological
   analyzer). `علم` (knowledge) is found in العلم، بالعلم، علمه، علما but not
@@ -236,6 +240,7 @@ tafsir-flow                      # real run (models from config/llm.yaml)
 tafsir-flow --profile en         # target language (default: `profile` in pipeline.yaml)
 tafsir-flow --output-name ibn-kathir_en   # name of the translation and its files
 tafsir-flow --fresh              # ignore recorded LLM results
+tafsir-flow --no-glossary        # no glossary LLM calls (fixed terms and existing file only)
 tafsir-flow -v                   # debug logging
 
 python -m tafsir_flow            # same as the tafsir-flow script

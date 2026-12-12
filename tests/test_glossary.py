@@ -226,3 +226,27 @@ def test_glossary_file_entry_wins_over_profile_fixed(settings, prompts, profile)
 
     shared = _run(settings, prompts, profile | {"fixed": {"الرحيم": "Ever-Merciful"}}, TermLLM())
     assert shared[Store.GLOSSARY].relevant("الرحيم") == {"الرحيم": "Most Merciful"}
+
+
+def test_disabled_glossary_makes_no_calls_but_keeps_fixed_and_existing_terms(
+    settings, prompts, profile
+):
+    _run(settings, prompts, profile, TermLLM())  # an earlier run's glossary file
+    settings.glossary.enabled = False
+    fixed = {"الرحيم": "Ever-Merciful"}
+    llm = TermLLM()
+    shared = _run(settings, prompts, profile | {"fixed": fixed}, llm)
+
+    assert llm.glossary_calls == 0
+    assert shared[Store.RUN_REPORT]["glossary_terms_added"] == 0
+    fatiha_3 = next(p for p in llm.translator_prompts if "الرحمن والرحيم اسمان" in p)
+    assert "الرحيم → Ever-Merciful" in fatiha_3  # the profile's fixed term
+    assert "الرحمن → " in fatiha_3  # an entry already in the file
+
+
+def test_disabled_glossary_without_a_file_uses_only_fixed_terms(settings, prompts, profile):
+    settings.glossary.enabled = False
+    llm = TermLLM()
+    shared = _run(settings, prompts, profile | {"fixed": {"الرحيم": "Ever-Merciful"}}, llm)
+    assert llm.glossary_calls == 0
+    assert {e.arabic for e in shared[Store.GLOSSARY].entries.values()} == {"الرحيم"}

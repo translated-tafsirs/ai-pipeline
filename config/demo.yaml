@@ -35,6 +35,9 @@ glossary:
   # (existing entries are never changed), and every run reads it first.
   # null = <output.dir>/glossary/<language>.json
   # ("{language}" in a custom path becomes the profile code).
+  # false: skip the glossary LLM calls (prompts get only the profile's
+  # fixed terms and the existing glossary file). CLI --no-glossary.
+  enabled: true
   path: null
   batch_chars: 10500    # chunks per glossary call, up to this many characters (3 full chunks)
   decide_terms: 20      # new terms per decision call

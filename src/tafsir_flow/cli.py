@@ -46,6 +46,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--fresh", action="store_true",
                         help="ignore LLM results recorded by earlier runs and call the "
                              "model again (nothing is deleted; default: reuse them)")
+    parser.add_argument("--no-glossary", action="store_true",
+                        help="skip the glossary step's LLM calls; prompts get only the "
+                             "profile's fixed terms and the existing glossary file")
     parser.add_argument("--no-checkpoint", action="store_true",
                         help="do not read or record LLM results")
     parser.add_argument("-v", "--verbose", action="store_true")
@@ -73,6 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         settings.checkpoint.fresh = True
     if args.no_checkpoint:
         settings.checkpoint.enabled = False
+    if args.no_glossary:
+        settings.glossary.enabled = False
 
     profile = load_profile(settings.root / "profiles", settings.profile)
 

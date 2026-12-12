@@ -46,6 +46,9 @@ class GlossaryConfig(BaseModel):
     every run reads first.
     """
 
+    # False: no glossary LLM calls. Prompts get only the profile's fixed
+    # terms and the entries already in the glossary file. CLI --no-glossary.
+    enabled: bool = True
     # None -> <output.dir>/glossary/<profile code>.json. "{language}" in a
     # configured path is replaced by the profile code.
     path: Path | None = None

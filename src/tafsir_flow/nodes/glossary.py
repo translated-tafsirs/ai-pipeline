@@ -242,6 +242,9 @@ class GlossaryNode(AsyncNode):
         glossary: GlossaryFile = prep["glossary"]
         config = self.settings.glossary
         concurrency = self.settings.llm.max_concurrency
+        if not config.enabled:
+            logger.info("Glossary step skipped (glossary.enabled is false): no new terms")
+            return []
 
         async def find(batch: Batch) -> list[str]:
             def render(known: list[str]) -> str:
