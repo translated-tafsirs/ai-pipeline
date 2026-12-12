@@ -87,7 +87,7 @@ file and they share their terminology.
   in أعلم، يعلمون، العلماء; `حد` is not found in حدثنا or واحد; `نبي` is found
   in the broken plural الأنبياء. Where terms overlap, the longest wins:
   inside `مصحف القرآن` the term `القرآن` is not separately enforced. On Ibn
-  Kathir this removed about 40% of the matches substring matching made, all
+  Kathir (3,500-character chunks) this removed a third of the matches substring matching made, all
   false. The rules and the measurements behind them are in the module
   header.
 * A glossary file that cannot be read is an error; it is never replaced.
