@@ -78,8 +78,9 @@ class OutputConfig(BaseModel):
     """Where results are written."""
 
     dir: Path = Path("output")
-    # QUL source name of the translation in the exported JSON.
-    translated_source_name: str = "sample_tafsir_en"
+    # QUL source name of the translation, also the output file name.
+    # None -> "<source name>_<profile code>", e.g. "tafsir-ibn-kathir_en".
+    translated_source_name: str | None = None
 
 
 class TafsirFlowSettings(BaseModel):
@@ -92,6 +93,8 @@ class TafsirFlowSettings(BaseModel):
     checkpoint: CheckpointConfig = CheckpointConfig()
     llm: LLMConfig = LLMConfig()
     output: OutputConfig = OutputConfig()
+    # profiles/<code>.yaml: the target language (prompts' `profile`); CLI --profile overrides
+    profile: str = "en"
     # profiles/source/<name>.yaml: conventions of the source text (prompts' `source`)
     source_profile: str = "classical-arabic"
 

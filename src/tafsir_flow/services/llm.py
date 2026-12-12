@@ -31,6 +31,14 @@ _TRANSLATION_BLOCK = re.compile(
 )
 
 
+class TruncatedResponse(RuntimeError):
+    """The model stopped at its output-length limit (``max_tokens``).
+
+    Raised instead of returning the cut-off text, so it is never used as a
+    translation and never recorded by the result cache.
+    """
+
+
 class LLMService:
     """Everything the pipeline needs from a language model, in one place."""
 
@@ -104,7 +112,13 @@ class LLMService:
             messages=[{"role": "user", "content": prompt}],
             temperature=spec.temperature,
         )
-        return response.choices[0].message.content or ""
+        choice = response.choices[0]
+        if choice.finish_reason == "length":
+            raise TruncatedResponse(
+                f"{spec.name}: reply cut off at the output limit; raise max_tokens for "
+                f"'{spec.model}' in config/llm.yaml"
+            )
+        return choice.message.content or ""
 
 
 # ------------------------------------------------------------- echo helpers

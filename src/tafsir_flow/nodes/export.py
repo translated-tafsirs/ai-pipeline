@@ -55,15 +55,19 @@ class RunSummary:
 
 
 class ExporterNode(AsyncNode):
-    def __init__(self, settings: TafsirFlowSettings, llm) -> None:
+    def __init__(self, settings: TafsirFlowSettings, llm, language: str) -> None:
         super().__init__()
         self.settings = settings
         self.llm = llm
+        self.language = language
 
     async def prep_async(self, shared: dict) -> dict:
         summary = RunSummary(
             source_name=shared[Store.SOURCE_NAME],
-            translated_source_name=self.settings.output.translated_source_name,
+            translated_source_name=(
+                self.settings.output.translated_source_name
+                or f"{shared[Store.SOURCE_NAME]}_{self.language}"
+            ),
             passages=len(shared[Store.PASSAGES]),
             chunks=len(shared[Store.CHUNKS_BY_ID]),
             review_rounds=shared.get(Store.ITER, 0),

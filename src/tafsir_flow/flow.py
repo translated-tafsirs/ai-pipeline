@@ -78,7 +78,7 @@ def build_flow(
     check_numbers = NumbersCheckNode()
     aggregator = AggregatorNode(settings.review)
     reviewer = ReviewerNode(llm, prompts, profile, source, concurrency)
-    exporter = ExporterNode(settings, llm)
+    exporter = ExporterNode(settings, llm, profile["code"])
 
     loader - "default" >> chunker
     chunker - "default" >> glossary

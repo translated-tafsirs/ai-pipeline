@@ -11,6 +11,9 @@ loader:
   # Debug: first N passages only (null = all). CLI --limit overrides.
   limit: null
 
+# Target language: profiles/<code>.yaml. CLI --profile overrides.
+profile: en
+
 # Conventions of the source text (profiles/source/<name>.yaml), shown to every
 # prompt next to the target-language profile.
 source_profile: classical-arabic
@@ -46,5 +49,7 @@ llm:
 
 output:
   dir: output
-  # QUL source name of the translation in the exported grouped JSON.
-  translated_source_name: sample_tafsir_en
+  # QUL source name of the translation, also the output file name.
+  # null -> "<source name>_<profile code>", e.g. tafsir-ibn-kathir_en.
+  # CLI --output-name overrides.
+  translated_source_name: null

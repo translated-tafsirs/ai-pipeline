@@ -172,7 +172,9 @@ cp .env.example .env             # put provider API keys in .env
 
 tafsir-flow --dry-run            # whole graph offline, echo LLM
 tafsir-flow --dry-run --limit 3  # first 3 passages only (smoke test)
-tafsir-flow --profile en         # real run (models from config/llm.yaml)
+tafsir-flow                      # real run (models from config/llm.yaml)
+tafsir-flow --profile en         # target language (default: `profile` in pipeline.yaml)
+tafsir-flow --output-name ibn-kathir_en   # name of the translation and its files
 tafsir-flow --fresh              # ignore recorded LLM results
 tafsir-flow -v                   # debug logging
 
@@ -182,7 +184,9 @@ ruff check src tests
 ```
 
 Point `loader.tafsir_path` at a real book (`tafsirs/tafsir-*.json`) for a
-production run. Outputs land in `output/`: `<translated_source_name>.json`
+production run. Outputs are named `<source>_<language>` unless
+`output.translated_source_name` or `--output-name` says otherwise, and land in
+`output/`: `<translated_source_name>.json`
 (QUL grouped JSON, same ayah ranges, verse text carried over),
 `<translated_source_name>_review.json` (the passages a person should check:
 the translator recorded an uncertainty, or a major problem was still open after

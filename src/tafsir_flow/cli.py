@@ -33,12 +33,16 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="Glossary-first tafsir translation pipeline (Pocket Flow).",
     )
     parser.add_argument("--config", type=Path, default=Path("config/pipeline.yaml"))
-    parser.add_argument("--profile", default=None, help="profiles/<code>.yaml (default: from yaml)")
+    parser.add_argument("--profile", default=None,
+                        help="target language, profiles/<code>.yaml (default: `profile` in yaml)")
     parser.add_argument("--dry-run", action="store_true", help="offline echo LLM, no API keys")
     parser.add_argument("--limit", type=int, default=None,
                         help="translate only the first N passages")
     parser.add_argument("--source-name", default=None, help="override the QUL tafsir source id")
     parser.add_argument("--output", type=Path, default=None, help="override the output directory")
+    parser.add_argument("--output-name", default=None,
+                        help="name of the translation and its files (default: "
+                             "output.translated_source_name, else <source>_<language>)")
     parser.add_argument("--fresh", action="store_true",
                         help="ignore LLM results recorded by earlier runs and call the "
                              "model again (nothing is deleted; default: reuse them)")
@@ -61,13 +65,16 @@ def main(argv: list[str] | None = None) -> int:
         settings.loader.source_name = args.source_name
     if args.output:
         settings.output.dir = args.output.resolve()
+    if args.output_name:
+        settings.output.translated_source_name = args.output_name
+    if args.profile:
+        settings.profile = args.profile
     if args.fresh:
         settings.checkpoint.fresh = True
     if args.no_checkpoint:
         settings.checkpoint.enabled = False
 
-    profile_code = args.profile or "en"
-    profile = load_profile(settings.root / "profiles", profile_code)
+    profile = load_profile(settings.root / "profiles", settings.profile)
 
     llm = LLMService.from_config(settings.llm.config_path, echo=args.dry_run)
     prompts = PromptLibrary(settings.root / "prompts")
