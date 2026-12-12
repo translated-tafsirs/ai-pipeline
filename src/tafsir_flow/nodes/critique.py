@@ -18,12 +18,30 @@ COST      The critic runs on every chunk each round, but a chunk the
 
 from __future__ import annotations
 
+from loguru import logger
 from pocketflow import AsyncNode
 
+from tafsir_flow.arabic import normalize_term
 from tafsir_flow.nodes._batch import run_isolated
 from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Critique, Problem
 from tafsir_flow.store import Store
+
+_QUOTE_MARKS = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'"})
+
+
+def _fold(text: str) -> str:
+    return " ".join(normalize_term(text).translate(_QUOTE_MARKS).split())
+
+
+def quotes_translation(quote: str, translation: str) -> bool:
+    """The critic must quote the span it objects to. A "problem" whose quote
+    is empty or not in the translation is usually a note ("this is fine")
+    written as a problem; sending it to the reviewer rewrites a good
+    translation. Quote marks, case and spacing are ignored, and so is an
+    ellipsis at either end."""
+    quote = _fold(quote).strip(" .…\"'")
+    return bool(quote) and quote in _fold(translation)
 
 
 class CriticNode(AsyncNode):
@@ -51,10 +69,13 @@ class CriticNode(AsyncNode):
                 chunk=chunk.as_prompt_dict(),
             )
             result = await self.llm.structured(spec, prompt, Critique)
-            return [
-                Problem(chunk_id=chunk.chunk_id, **draft.model_dump())
-                for draft in result.problems
-            ]
+            kept = [d for d in result.problems if quotes_translation(d.quote, chunk.translation)]
+            if len(kept) < len(result.problems):
+                logger.info(
+                    "Critic {}: dropped {} problem(s) without a quote from the translation",
+                    chunk.chunk_id, len(result.problems) - len(kept),
+                )
+            return [Problem(chunk_id=chunk.chunk_id, **draft.model_dump()) for draft in kept]
 
         return await run_isolated(
             "critic", prep["chunks"], critique, self.concurrency,

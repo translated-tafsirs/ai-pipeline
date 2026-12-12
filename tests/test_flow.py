@@ -1,3 +1,4 @@
+
 """End-to-end: the whole graph on the sample data, fully offline.
 
 Two scenarios:
@@ -16,6 +17,11 @@ from tafsir_flow.flow import run_pipeline
 from tafsir_flow.llm import EchoLLM
 from tafsir_flow.schemas import Critique, ProblemDraft
 from tafsir_flow.store import Store
+
+
+def quote_from(prompt: str) -> str:
+    """A real span of the translation in a critic prompt (the critic must quote it)."""
+    return prompt.split("<translation>", 1)[1].split("</translation>", 1)[0].strip()[:12]
 
 
 def test_end_to_end_dry_run(settings, echo_llm, prompts, profile):
@@ -86,8 +92,8 @@ class OnceCriticalLLM(EchoLLM):
                 return Critique(
                     problems=[
                         ProblemDraft(
-                            kind="style", severity="minor",
-                            quote="x", explanation="polish this",
+                            kind="faithfulness", severity="major",
+                            quote=quote_from(prompt), explanation="fix this",
                         )
                     ]
                 )

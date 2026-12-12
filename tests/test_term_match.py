@@ -80,12 +80,72 @@ def test_glossary_relevant_uses_lemmas_and_sees_new_terms():
     assert g.relevant("طلب العلم") == {"علم": "knowledge"}
 
 
-def test_glossary_step_keeps_only_terms_that_are_in_the_text():
-    from tafsir_flow.nodes.glossary import terms_in_text
+@pytest.mark.parametrize(
+    ("term", "text", "expected"),
+    [
+        ("الْجَنَّة", "ادْخُلُوا الْجَنَّةَ", True),  # Paradise
+        ("الْجَنَّة", "مِنَ الْجِنَّةِ وَالنَّاسِ", False),  # the jinn
+        ("كاتب", "ذَلِكَ الْكِتَابُ", False),  # kitāb, not kuttāb (writers)
+        ("كتاب", "ذَلِكَ الْكِتَابُ", True),
+        ("سُنَّة", "فِي سَنَةٍ", False),  # a year
+        ("سُنَّة", "وَجعله سُنَّةً", True),
+        ("سنة", "فِي سَنَةٍ", True),  # an unvowelled term keeps both readings
+        ("مالك", "مَالِكِ يَوْمِ الدِّينِ", True),
+        ("الصلاة", "وَيُقِيمُونَ الصَّلَاةَ", True),  # marks CAMeL leaves implicit
+    ],
+)
+def test_vowel_marks_narrow_the_readings(term, text, expected):
+    assert found(term, text) is expected
 
-    text = "مالك يوم الدين أي مالك يوم القيامة. وفي هذا توفيق بين الدين والدنيا."
-    proposed = ["مالك يوم الدين", "يوم الدين", "توحيد", "الضالون"]
-    kept = terms_in_text([TermPair(arabic=a, translation="x") for a in proposed], text)
-    # a term inside a longer one is kept; one the model associated (توحيد for
-    # توفيق) or that is not in the passage is dropped
-    assert [t.arabic for t in kept] == ["مالك يوم الدين", "يوم الدين"]
+
+def test_article_term_is_read_as_a_noun():
+    # الجنة's only reading WITH ال is the verb أَلْجَنَه + pronoun
+    assert found("الجنة", "ادخلوا الجنة")
+
+
+@pytest.mark.parametrize(
+    ("term", "noun"),
+    [
+        ("آمنُوا", False), ("الَّذين", False), ("الَّذِينَ كَفَرُوا", False),
+        ("الْجَنَّة", True), ("حُرُوف الْمُعْجَم", True), ("قَتَادَةَ", True),  # unknown name
+        ("بَحْرٌ السَّقَّاءُ", True),
+    ],
+)
+def test_only_noun_phrases_are_terms(term, noun):
+    from tafsir_flow.term_match import is_noun_phrase
+
+    assert is_noun_phrase(term) is noun
+
+
+def test_glossary_step_vets_the_models_terms():
+    from tafsir_flow.nodes.glossary import vet_terms
+
+    text = (
+        "مالك يوم الدين أي مالك يوم القيامة. وفي هذا توفيق بين الدين والدنيا. "
+        "ويقيمون الصلاة والذين آمنوا"
+    )
+    proposed = {
+        "مالك يوم الدين": "Master of the Day of Judgment",
+        "يوم الدين": "Day of Judgment",  # inside a longer term: kept
+        "توحيد": "tawḥīd",  # associated with توفيق, not in the text
+        "الضالون": "those astray",  # not in the passage
+        "آمنوا": "believed",  # a verb
+        "الذين": "those who",  # a relative pronoun
+        "الصلاة": "prayer (ṣalāh)",  # gloss in parentheses
+    }
+    kept = vet_terms([TermPair(arabic=a, translation=t) for a, t in proposed.items()], text)
+    assert {t.arabic: t.translation for t in kept} == {
+        "مالك يوم الدين": "Master of the Day of Judgment",
+        "يوم الدين": "Day of Judgment",
+        "الصلاة": "prayer",
+    }
+
+
+def test_same_lemmas_are_one_glossary_entry():
+    g = GlossaryFile(language="en")
+    g.add([TermPair(arabic="إيمان", translation="īmān")], "profile")
+    added = g.add([TermPair(arabic="الْإِيمَان", translation="belief"),
+                   TermPair(arabic="الإسلام", translation="Islam")], "book")
+    assert added == 1
+    assert g.relevant("وأظهروا الإيمان") == {"إيمان": "īmān"}
+    assert g.entries["إيمان"].sources == ["profile", "book"]

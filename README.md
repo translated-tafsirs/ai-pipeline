@@ -11,7 +11,7 @@ so an interrupted or re-configured run never pays twice for the same work.
 load → chunk → glossary (find + translate terms, saved to a file)
      → translate → critique
      → terminology check → number check → sanity check
-     → aggregate ──fix──▶ review ──recheck──▶ critique   (loop, max_iterations rounds)
+     → aggregate ──fix──▶ review ──recheck──▶ critique   (loop while a major problem is open, max_iterations rounds)
                 └──done──▶ export (QUL grouped JSON + review list + run report)
 ```
 
@@ -373,7 +373,11 @@ literally cannot return the wrong shape.
   profiles; fixed renderings that join the glossary instead of
   being listed in every prompt; glossary terms not found in their passage
   dropped; the critic no longer sees the glossary (the code checks terms);
-  a leading "the/a/an" not required by the terminology check; the lingua language check removed (it misread
+  a leading "the/a/an" not required by the terminology check;
+  glossary terms vetted with CAMeL Tools (only noun phrases; one entry per
+  lemma; glosses in parentheses cut) and matched using the text's vowel
+  marks (الْجِنَّة is not الْجَنَّة); critic problems must quote the
+  translation; only major problems start a rewrite; the lingua language check removed (it misread
   transliterated English as Tagalog); a stricter glossary prompt; Claude (Haiku 5.5) config
   for a demo run, with `structured_mode` (tools or JSON) per model.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER

@@ -1,3 +1,4 @@
+
 """needs_review: translator uncertainties and open problems -> review file."""
 
 from __future__ import annotations
@@ -12,6 +13,11 @@ from tafsir_flow.nodes.aggregate import AggregatorNode
 from tafsir_flow.schemas import Critique, Problem, ProblemDraft, TafsirTranslation, Uncertainty
 from tafsir_flow.settings import ReviewConfig
 from tafsir_flow.store import Store
+
+
+def quote_from(prompt: str) -> str:
+    """A real span of the translation in a critic prompt (the critic must quote it)."""
+    return prompt.split("<translation>", 1)[1].split("</translation>", 1)[0].strip()[:12]
 
 
 def _review(shared: dict) -> list[dict]:
@@ -55,7 +61,7 @@ class AlwaysCriticalLLM(EchoLLM):
                 problems=[
                     ProblemDraft(
                         kind="faithfulness", severity=self.severity,
-                        quote="x", explanation="still wrong",
+                        quote=quote_from(prompt), explanation="still wrong",
                     )
                 ]
             )
@@ -96,6 +102,23 @@ def test_minor_open_problems_alone_do_not_flag(settings, prompts, profile):
     shared = asyncio.run(run_pipeline(settings, AlwaysCriticalLLM("minor"), prompts, profile))
     assert shared[Store.RUN_REPORT]["problems_open"] > 0
     assert _review(shared) == []
+
+
+def test_minor_problems_never_start_a_rewrite(settings, prompts, profile):
+    llm = AlwaysCriticalLLM("minor")
+    shared = asyncio.run(run_pipeline(settings, llm, prompts, profile))
+    assert shared[Store.ITER] == 0  # recorded, but no fix round
+    assert shared[Store.RUN_REPORT]["problems_open"] == len(shared[Store.CHUNKS])
+
+
+def test_critic_problem_must_quote_the_translation():
+    from tafsir_flow.nodes.critique import quotes_translation
+
+    translation = "He said: “Guide us to the Straight Path,” that is, Islam."
+    assert quotes_translation('"Guide us to the Straight Path"', translation)
+    assert quotes_translation("guide us to the straight path...", translation)
+    assert not quotes_translation("", translation)  # a note, not a problem
+    assert not quotes_translation("the Right Way", translation)
 
 
 def test_aggregator_sends_every_problem_to_the_reviewer():

@@ -22,6 +22,7 @@ KNOWN TERMS
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from loguru import logger
@@ -33,7 +34,7 @@ from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Glossary, TermPair
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
-from tafsir_flow.term_match import TermIndex
+from tafsir_flow.term_match import TermIndex, is_noun_phrase
 
 
 @dataclass
@@ -66,15 +67,30 @@ def make_batches(chunks: list[Chunk], batch_chars: int) -> list[Batch]:
     return batches
 
 
-def terms_in_text(terms: list[TermPair], text: str, where: str = "") -> list[TermPair]:
-    """The terms whose Arabic occurs in ``text`` (by lemma). A model sometimes
-    returns a term that is not there (one it associates with the passage) or
-    one in another form than the text's; neither could ever be checked."""
+_PARENTHESES = re.compile(r"\s*\([^()]*\)")
+
+
+def vet_terms(terms: list[TermPair], text: str, where: str = "") -> list[TermPair]:
+    """The model's terms, checked with CAMeL Tools before they bind every
+    passage of every book:
+
+    * dropped if not in ``text`` (by lemma): a term the model associates
+      with the passage, or one in another form than the text's;
+    * dropped if not a noun phrase: verbs (آمنوا), relative pronouns
+      (الذين) and particles are never terms;
+    * a gloss in parentheses is cut from the rendering: "prayer (ṣalāh)"
+      becomes "prayer", since the translator uses renderings verbatim.
+    """
     found = TermIndex({str(i): t.arabic for i, t in enumerate(terms)}).find_all(text)
-    kept = [t for i, t in enumerate(terms) if str(i) in found]
-    dropped = [t.arabic for i, t in enumerate(terms) if str(i) not in found]
-    if dropped:
-        logger.info("Glossary {}: dropped term(s) not in the text: {}", where, "، ".join(dropped))
+    kept: list[TermPair] = []
+    for i, term in enumerate(terms):
+        if str(i) not in found:
+            logger.info("Glossary {}: dropped {} (not in the text)", where, term.arabic)
+        elif not is_noun_phrase(term.arabic):
+            logger.info("Glossary {}: dropped {} (not a noun)", where, term.arabic)
+        else:
+            rendering = _PARENTHESES.sub("", term.translation).strip()
+            kept.append(term.model_copy(update={"translation": rendering or term.translation}))
     return kept
 
 
@@ -117,7 +133,7 @@ class GlossaryNode(AsyncNode):
             result = await self.llm.structured(
                 spec, render(glossary.relevant(batch.text)), Glossary, key_text=render({}),
             )
-            return terms_in_text(result.terms, batch.text, batch.batch_id)
+            return vet_terms(result.terms, batch.text, batch.batch_id)
 
         return await run_isolated(
             "glossary", prep["batches"], extract,

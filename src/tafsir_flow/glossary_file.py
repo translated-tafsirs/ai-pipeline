@@ -12,7 +12,9 @@ Rules
     * To drop a term, set ``"ignore": true`` on it. Deleting the entry
       would let the next run add it back.
     * Entries are keyed by the NORMALIZED Arabic (no diacritics, NFKC,
-      lowercase), so ``مُحَمَّد`` and ``محمد`` are one entry.
+      lowercase), so ``مُحَمَّد`` and ``محمد`` are one entry. A new term
+      with the same lemmas as an existing one (الإيمان when إيمان is
+      there) is the same term and is not added again.
     * When two glossary batches propose the same new term, the earlier
       batch (in text order) wins, so the result does not depend on which
       LLM call finished first.
@@ -48,7 +50,7 @@ from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
 from tafsir_flow.arabic import normalize_term
 from tafsir_flow.schemas import TermPair
-from tafsir_flow.term_match import TermIndex
+from tafsir_flow.term_match import TermIndex, term_keys
 
 FORMAT_VERSION = 1
 
@@ -70,6 +72,7 @@ class GlossaryFile(BaseModel):
     language: str
     entries: dict[str, GlossaryEntry] = Field(default_factory=dict)
     _index: TermIndex | None = PrivateAttr(default=None)
+    _by_lemmas: dict | None = PrivateAttr(default=None)
 
     # ------------------------------------------------------------ files
 
@@ -112,18 +115,28 @@ class GlossaryFile(BaseModel):
             key = normalize_term(arabic)
             if not key or not translation:
                 continue
-            entry = self.entries.get(key)
+            entry = self.entries.get(key) or self._same_lemmas(arabic)
             if entry is None:
                 self.entries[key] = GlossaryEntry(
                     arabic=arabic, translation=translation,
                     note=pair.note.strip(), sources=[source],
                 )
                 added += 1
+                if self._by_lemmas is not None:
+                    self._by_lemmas.setdefault(term_keys(arabic), self.entries[key])
             elif source not in entry.sources:
                 entry.sources.append(source)
         if added:
             self._index = None
         return added
+
+    def _same_lemmas(self, arabic: str) -> GlossaryEntry | None:
+        """The entry whose words have the same lemmas as ``arabic``, if any."""
+        if self._by_lemmas is None:
+            self._by_lemmas = {}
+            for entry in self.entries.values():
+                self._by_lemmas.setdefault(term_keys(entry.arabic), entry)
+        return self._by_lemmas.get(term_keys(arabic))
 
     def relevant(self, text: str) -> dict[str, str]:
         """arabic -> translation for the usable entries that occur in ``text``.

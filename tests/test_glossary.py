@@ -53,7 +53,7 @@ def test_save_load_roundtrip_is_pretty_and_sorted(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert text.startswith("{\n  ") and "موسى" in text  # indented, not \u-escaped
     assert list(json.loads(text)["entries"]) == sorted(g.entries)
-    assert GlossaryFile.load(path, "en") == g
+    assert GlossaryFile.load(path, "en").model_dump() == g.model_dump()
 
 
 def test_missing_file_is_an_empty_glossary(tmp_path):
