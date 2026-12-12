@@ -46,8 +46,9 @@ notation:
     in as-Saadi, braces hold either the number of the verse being explained
     or a quoted phrase of it
   "[الْحِجْرِ: ٨٧]": >-
-    verse citation (surah name: ayah number); render it in the target
-    profile's verse-reference style with the same numbers
+    verse citation (surah name: ayah number); keep it as a bracketed
+    citation in the same place, following the target profile's
+    verse-reference rule, with the same numbers
   "[...] (other)": editor's insertion into the text; translate it and keep the brackets
   "« »": quotation marks of the source; render as ordinary quotation marks
   "**...**": the phrase being explained (Ibn Uthaymeen); keep the bold
