@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tafsir-flow"
-version = "0.4.0"
-description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Chonkie chunking, GLiNER2.5 glossary-first term extraction, LLM translation, critique, review, and checkpoint/resume."
+version = "0.5.0"
+description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Chonkie chunking, a persistent LLM-built glossary, LLM translation, critique, review, and resumable runs."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -23,12 +23,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# GLiNER2.5 zero-shot term extraction (the full ML stack)
-ner = [
-    "gliner2[local]>=2.2",
-    "torch>=2.14.1",
-    "transformers>=5.20.2",
-]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.5"]
 
 [project.scripts]

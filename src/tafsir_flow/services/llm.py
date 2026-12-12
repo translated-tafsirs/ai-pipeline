@@ -7,8 +7,8 @@
   pydantic object (schemas.py).
 * **echo mode** (``--dry-run``) — no network, no keys. Answers are derived
   from the prompt itself: the translator "translates" by passing the Arabic
-  source through, the critic finds nothing, the glossary echoes the input
-  terms. This exercises the full graph offline; it does NOT exercise
+  source through, the critic finds nothing, the glossary finds no terms.
+  This exercises the full graph offline; it does NOT exercise
   instructor parsing or real critique quality (see README).
 """
 
@@ -29,7 +29,6 @@ _TAFSIR_BLOCK = re.compile(r"<tafsir>\n?(.*?)\n?</tafsir>", re.DOTALL)
 _TRANSLATION_BLOCK = re.compile(
     r"<current_translation>\n?(.*?)\n?</current_translation>", re.DOTALL
 )
-_TERM_BULLET = re.compile(r"^\s*-\s+(.+?)\s+\(\d+\s+occurrences?\)\s*$", re.MULTILINE)
 
 
 class LLMService:
@@ -39,6 +38,7 @@ class LLMService:
         self.echo = echo
         self._router = None
         self._structured_client = None
+        self._models: dict[str, str] = {}
         if not echo:
             if router_config is None:
                 raise ValueError("Real mode needs router_config (config/llm.yaml)")
@@ -46,6 +46,10 @@ class LLMService:
             from litellm.router import Router  # heavy import kept lazy
 
             cfg = dict(router_config)
+            self._models = {
+                entry["model_name"]: str(entry.get("litellm_params", {}).get("model", ""))
+                for entry in cfg["model_list"]
+            }
             self._router = Router(
                 model_list=cfg["model_list"],
                 **cfg.get("router_settings", {}),
@@ -70,6 +74,14 @@ class LLMService:
         return cls(echo=False, router_config=raw)
 
     # ------------------------------------------------------------------ API
+
+    def model_id(self, logical_name: str) -> str:
+        """The concrete model behind a logical name ("translator" ->
+        "gemini/..."). Part of every cache key: switching models redoes the
+        work, changing timeouts or retries does not."""
+        if self.echo:
+            return "echo"
+        return self._models.get(logical_name, logical_name)
 
     async def structured(self, spec: PromptSpec, prompt: str, response_model: type[T]) -> T:
         """Rendered prompt in, validated pydantic object out."""
@@ -103,7 +115,7 @@ def _echo(prompt: str, response_model: type[T]) -> T:
     if response_model is TafsirTranslation:
         return TafsirTranslation(translation=_tafsir_source(prompt))
     if response_model is Glossary:
-        return _echo_glossary(prompt)
+        return Glossary()  # dry-run finds no terms
     if response_model is Critique:
         return Critique()  # dry-run assumes a sound translation
     return response_model()
@@ -119,11 +131,3 @@ def _tafsir_source(prompt: str) -> str:
     """The Arabic text between <tafsir> tags — echo it as the 'translation'."""
     match = _TAFSIR_BLOCK.search(prompt)
     return match.group(1).strip() if match else prompt
-
-
-def _echo_glossary(prompt: str) -> Glossary:
-    """Echo the 'term (N occurrences)' bullets back as identity pairs."""
-    from tafsir_flow.schemas import TermPair
-
-    pairs = [TermPair(arabic=term, translation=term) for term in _TERM_BULLET.findall(prompt)]
-    return Glossary(terms=pairs)

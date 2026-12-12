@@ -1,5 +1,4 @@
-"""Shared fixtures. Tests run fully offline: echo LLM, chonkie chunker
-(or deterministic character fallback), GLiNER2 in degraded mode."""
+"""Shared fixtures. Tests run fully offline: echo LLM, chonkie chunker."""
 
 from __future__ import annotations
 
@@ -58,5 +57,4 @@ def profile() -> dict:
 
 @pytest.fixture
 def chunker() -> DocumentChunker:
-    # the real engine (chonkie) is a plain dependency — no torch needed
-    return DocumentChunker(ChunkerConfig(engine="chonkie", chunk_chars=900, min_chars=24))
+    return DocumentChunker(ChunkerConfig(chunk_chars=900, min_chars=24))

@@ -5,15 +5,15 @@ Three families of models live here:
 1. **LLM response models** (``Glossary`` / ``Critique`` / ``TafsirTranslation``)
    are referenced from .prompt frontmatter (``response_model: Critique``) and
    enforced by instructor — the LLM literally cannot return the wrong shape.
-2. **Pipeline documents** (``Passage`` / ``Chunk`` / ``TermCandidates``) are the
-   data that flows through the shared store.
+2. **Pipeline documents** (``Passage`` / ``Chunk``) are the data that flows
+   through the shared store.
 3. ``Problem`` extends the critic's draft with the chunk it belongs to, which
    is what the aggregator merges and the reviewer consumes.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -22,13 +22,13 @@ from pydantic import BaseModel, Field
 
 
 class TermPair(BaseModel):
-    arabic: str
-    translation: str
+    arabic: str = Field(description="The term exactly as spelled in the text")
+    translation: str = Field(description="Its canonical translation")
     note: str = ""
 
 
 class Glossary(BaseModel):
-    """Response of the term_translator prompt."""
+    """Response of the glossary prompt: the NEW terms of one batch."""
 
     terms: list[TermPair] = Field(default_factory=list)
 
@@ -59,16 +59,9 @@ class Critique(BaseModel):
 
 
 class Problem(ProblemDraft):
-    """A problem stamped with the chunk it belongs to (aggregator input).
-
-    ``round`` records which review round produced it (0 = the initial pass).
-    It is pipeline state, not prompt content — the critic stamps it after the
-    LLM responds, and checkpoint resume uses it to tell this round's
-    critiques apart from a previous round's stale ones.
-    """
+    """A problem stamped with the chunk it belongs to (aggregator input)."""
 
     chunk_id: str = ""
-    round: int = 0
 
     def dedupe_key(self) -> tuple:
         return (self.chunk_id, self.kind, self.quote.strip(), self.explanation.strip())
@@ -101,12 +94,7 @@ class Passage:
 
 @dataclass
 class Chunk:
-    """One chunk of a passage: the unit every batch node actually processes.
-
-    ``review_round`` is pipeline state for checkpoint resume: the review
-    round that last rewrote the translation (-1 = never reviewed). It lets
-    the reviewer skip chunks it already revised this round after a crash.
-    """
+    """One chunk of a passage: the unit every batch node actually processes."""
 
     chunk_id: str                   # "<passage_id>#c<index>"
     passage_id: str
@@ -115,30 +103,9 @@ class Chunk:
     translation: str = ""
     context_ref: str = ""
     verses: str = ""
-    review_round: int = -1
 
     def as_prompt_dict(self) -> dict:
         return {"text": self.text, "translation": self.translation}
-
-
-@dataclass
-class TermCandidate:
-    """One extracted term with how often it occurred."""
-
-    term: str
-    count: int
-
-
-@dataclass
-class TermCandidates:
-    """Extracted terms for one passage/context — what the glossary prompt sees.
-
-    Passed to templates as ``terms``; Jinja resolves ``terms.context_ref`` and
-    ``terms.candidates`` as attributes.
-    """
-
-    context_ref: str
-    candidates: list[TermCandidate] = field(default_factory=list)
 
 
 # .prompt frontmatter -> response_model classes (instructor structured output)

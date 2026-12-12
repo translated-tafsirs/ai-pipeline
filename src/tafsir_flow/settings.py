@@ -1,7 +1,7 @@
 """Typed configuration, loaded from ``config/pipeline.yaml``.
 
 Every knob of the pipeline lives in one nested Pydantic model, so a typo
-in the YAML is a validation error at startup instead of a silent default.
+in a value is a validation error at startup instead of a silent default.
 Paths inside the YAML are relative to the project root — the directory
 that contains ``config/`` — never to the current working directory.
 """
@@ -9,7 +9,6 @@ that contains ``config/`` — never to the current working directory.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -37,24 +36,27 @@ class HygieneConfig(BaseModel):
 
 
 class ChunkerConfig(BaseModel):
-    """How a passage is split into LLM-budget chunks (services/chunking.py)."""
+    """How a passage is split into LLM-budget chunks (services/chunking.py).
 
-    # "chonkie": RecursiveChunker with Arabic-aware sentence rules (preferred).
-    # "character": dependency-free fixed-size windows (pure fallback).
-    engine: Literal["chonkie", "character"] = "chonkie"
+    Chonkie ``RecursiveChunker`` with Arabic-aware sentence rules.
+    """
+
     chunk_chars: int = 900  # one chunk holds at most this many characters
-    min_chars: int = 24     # chonkie: never keep a piece smaller than this
+    min_chars: int = 24     # never keep a piece smaller than this
 
 
-class ExtractionConfig(BaseModel):
-    """GLiNER2 zero-shot term extraction (services/extraction.py)."""
+class GlossaryConfig(BaseModel):
+    """The persistent glossary (glossary.py, nodes/glossary.py).
 
-    # One multilingual checkpoint for BOTH sides by default.
-    model: str = "fastino/gliner2.5-multi-v1"
-    # Optional override for the translation side (target language).
-    target_model: str | None = None
-    threshold: float = 0.4   # confidence floor for a span to count
-    max_terms: int = 60      # glossary size cap per run
+    One LLM call per batch of chunks both finds the terms and translates
+    them; new terms are added to a JSON file that every run reads first.
+    """
+
+    # None -> <output.dir>/glossary/<profile code>.json. "{language}" in a
+    # configured path is replaced by the profile code.
+    path: Path | None = None
+    # one glossary call covers consecutive chunks of a passage up to this size
+    batch_chars: int = Field(default=6000, ge=500)
 
 
 class ReviewConfig(BaseModel):
@@ -64,11 +66,11 @@ class ReviewConfig(BaseModel):
 
 
 class CheckpointConfig(BaseModel):
-    """Crash-resume checkpoints (checkpoint.py)."""
+    """The LLM result cache that makes runs resumable (cache.py)."""
 
-    # Save the store after every node step and resume from it on start.
+    # Record every LLM result and reuse it when the same inputs come again.
     enabled: bool = True
-    # CLI --fresh: discard an existing checkpoint and run from scratch.
+    # CLI --fresh: ignore results recorded by earlier runs (nothing is deleted).
     fresh: bool = False
 
 
@@ -76,6 +78,8 @@ class LLMConfig(BaseModel):
     """LiteLLM router config (services/llm.py). Logical names in llm.yaml."""
 
     config_path: Path = Path("config/llm.yaml")
+    # at most this many LLM calls in flight at once (rate limits)
+    max_concurrency: int = Field(default=8, ge=1)
 
 
 class OutputConfig(BaseModel):
@@ -92,7 +96,7 @@ class TafsirFlowSettings(BaseModel):
     loader: LoaderConfig
     hygiene: HygieneConfig = HygieneConfig()
     chunker: ChunkerConfig = ChunkerConfig()
-    extraction: ExtractionConfig = ExtractionConfig()
+    glossary: GlossaryConfig = GlossaryConfig()
     review: ReviewConfig = ReviewConfig()
     checkpoint: CheckpointConfig = CheckpointConfig()
     llm: LLMConfig = LLMConfig()
@@ -118,17 +122,20 @@ class TafsirFlowSettings(BaseModel):
             settings.loader.script_path = _resolve(settings.loader.script_path, root)
         settings.llm.config_path = _resolve(settings.llm.config_path, root)
         settings.output.dir = _resolve(settings.output.dir, root)
+        if settings.glossary.path:
+            settings.glossary.path = _resolve(settings.glossary.path, root)
         return settings
 
     @property
-    def target_extraction_model(self) -> str:
-        """Model used on the translation side (defaults to the source model)."""
-        return self.extraction.target_model or self.extraction.model
-
-    @property
     def checkpoint_dir(self) -> Path:
-        """Where checkpoint.json lives — inside the output dir by default."""
+        """Where the LLM result cache lives — inside the output dir."""
         return self.output.dir / "checkpoint"
+
+    def glossary_path(self, language: str) -> Path:
+        """The glossary file for one target language (profile code)."""
+        if self.glossary.path is None:
+            return self.output.dir / "glossary" / f"{language}.json"
+        return Path(str(self.glossary.path).replace("{language}", language))
 
 
 def _resolve(path: Path, root: Path) -> Path:

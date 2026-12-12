@@ -32,8 +32,9 @@ def test_end_to_end_dry_run(settings, echo_llm, prompts, profile):
     # echo translator: translation is the source text itself
     assert all(c.translation.strip() for c in chunks)
 
-    # degraded GLiNER2 -> empty terms -> empty glossary (no crash)
-    assert shared[Store.GLOSSARY] == {}
+    # echo glossary finds no terms; the glossary file is still written
+    assert len(shared[Store.GLOSSARY]) == 0
+    assert (settings.output.dir / "glossary" / "en.json").exists()
 
     # echo critic: clean -> no review rounds
     assert shared[Store.ITER] == 0
@@ -60,16 +61,23 @@ def test_end_to_end_dry_run(settings, echo_llm, prompts, profile):
             exported_ayahs.update(record["ayah_keys"])
     all_ayahs = {k for p in shared[Store.PASSAGES] for k in p.ayah_keys}
     assert exported_ayahs == all_ayahs
-    assert report["llm_echo"] is True and report["extraction_degraded"] is True
+    assert report["llm_echo"] is True
+    assert report["llm"]["translator"]["llm_calls"] == len(chunks)
     assert (settings.output.dir / "run_report.json").exists()
 
 
 class OnceCriticalLLM(LLMService):
-    """Echo LLM whose critic reports one problem, then goes silent."""
+    """Echo LLM whose critic reports one problem, then goes silent; the
+    reviewer really changes the text (so the recheck has new inputs)."""
 
     def __init__(self) -> None:
         super().__init__(echo=True)
         self.critique_calls = 0
+        self.review_calls = 0
+
+    async def complete(self, spec, prompt):
+        self.review_calls += 1
+        return (await super().complete(spec, prompt)) + " (revised)"
 
     async def structured(self, spec, prompt, response_model):
         if response_model is Critique:
@@ -91,12 +99,13 @@ def test_review_loop_cycles_until_clean(settings, prompts, profile):
     llm = OnceCriticalLLM()
     shared = asyncio.run(run_pipeline(settings, llm, prompts, profile))
 
-    # one fix round: the critic runs once per chunk per critique round
-    # (first round flags a problem, the recheck after review is clean)
+    # one fix round. Round 1 critiques every chunk; the recheck only pays
+    # for the ONE revised chunk — unchanged chunks come from the cache.
     n_chunks = len(shared[Store.CHUNKS])
-    assert llm.critique_calls == 2 * n_chunks
+    assert llm.critique_calls == n_chunks + 1
+    assert llm.review_calls == 1
     assert shared[Store.ITER] == 1
     assert shared[Store.LAST_PROBLEMS] == []
     assert shared[Store.RUN_REPORT]["review_rounds"] == 1
-    # echo reviewer keeps the translation unchanged but the loop must have run
+    assert sum(c.translation.endswith("(revised)") for c in shared[Store.CHUNKS]) == 1
     assert shared[Store.RUN_REPORT]["output_file"]

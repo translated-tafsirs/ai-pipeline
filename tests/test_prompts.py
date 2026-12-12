@@ -2,8 +2,6 @@
 
 import pytest
 
-from tafsir_flow.schemas import TermCandidate, TermCandidates
-
 
 def glossary():
     return {"موسى": "Moses", "الفرعون": "Pharaoh"}
@@ -46,10 +44,20 @@ def test_reviewer_prompt_renders_with_problems(prompts, profile):
     assert "[major] terminology" in text and spec.response_model_name is None
 
 
-def test_term_translator_prompt_renders(prompts, profile):
-    terms = TermCandidates(context_ref="2:255", candidates=[TermCandidate(term="موسى", count=2)])
-    text, spec = prompts.render("term_translator", profile=profile, terms=terms)
-    assert "موسى (2 occurrences)" in text and spec.response_model_name == "Glossary"
+def test_glossary_prompt_renders(prompts, profile):
+    text, spec = prompts.render(
+        "glossary", profile=profile, context_ref="2:255",
+        known={"موسى": "Moses"}, text="قال موسى لقومه.",
+    )
+    assert spec.response_model_name == "Glossary" and spec.model == "glossary"
+    assert "موسى -> Moses" in text and "قال موسى لقومه." in text
+
+
+def test_glossary_prompt_without_known_terms(prompts, profile):
+    text, _ = prompts.render(
+        "glossary", profile=profile, context_ref="2:255", known={}, text="نص",
+    )
+    assert "- (none)" in text
 
 
 def test_missing_variable_is_a_hard_error(prompts, profile):

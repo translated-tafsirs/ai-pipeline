@@ -16,33 +16,33 @@ hygiene:
   strip_html: true
 
 chunker:
-  # "chonkie" = RecursiveChunker with Arabic-aware sentence rules;
-  # "character" = dependency-free fixed windows (fallback).
-  engine: chonkie
+  # Chonkie RecursiveChunker with Arabic-aware sentence rules.
   chunk_chars: 900      # max characters per chunk
-  min_chars: 24         # chonkie: drop-at pieces smaller than this
+  min_chars: 24         # never keep a piece smaller than this
 
-extraction:
-  # ONE GLiNER2 checkpoint serves both sides by default:
-  #   source side (Arabic) before translation,
-  #   target side (translation) for the terminology coverage check.
-  # Requires the ML stack: pip install "tafsir-flow[ner]"
-  # Without it the run continues glossary-less (degraded mode).
-  model: fastino/gliner2.5-multi-v1
-  target_model: null    # optional per-side override
-  threshold: 0.3        # span confidence floor
-  max_terms: 60         # glossary size cap per run
+glossary:
+  # One LLM call per batch both finds the terms and translates them. New
+  # terms are ADDED to this JSON file (existing entries are never changed),
+  # and every run reads it first. null = <output.dir>/glossary/<language>.json
+  # ("{language}" in a custom path becomes the profile code).
+  path: null
+  batch_chars: 6000     # chunks per glossary call, up to this many characters
 
 review:
   max_iterations: 3     # Aggregator <-> Reviewer loop cap
 
 checkpoint:
-  # Save the store after every node step and resume interrupted runs.
-  # CLI: --fresh discards an existing checkpoint; --no-checkpoint disables.
+  # Every LLM result is recorded in <output.dir>/checkpoint/<step>.jsonl,
+  # keyed by a hash of exactly what produced it. A rerun reuses every result
+  # whose inputs are unchanged, so settings that don't affect a result
+  # (output name, review rounds, --limit, timeouts...) never force a redo.
+  # CLI: --fresh ignores earlier results (deletes nothing); --no-checkpoint
+  # disables recording.
   enabled: true
 
 llm:
   config_path: config/llm.yaml
+  max_concurrency: 8    # LLM calls in flight at once
 
 output:
   dir: output

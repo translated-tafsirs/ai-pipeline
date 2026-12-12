@@ -3,22 +3,16 @@
 Two nodes, one file — they run back-to-back after the critic:
 
 * TerminologyCheckNode — did every glossary term that occurs in the Arabic
-  actually make it into the translation? A term counts as covered when
-  EITHER its canonical translation appears verbatim (normalized substring)
-  OR the GLiNER2 target-side extractor found the span (catches
-  morphological variants like "Mūsā" vs "Musa").
+  actually make it into the translation? A term counts as covered when its
+  canonical translation appears in the translation (normalized substring:
+  case, diacritics and spacing are ignored).
 * NumbersCheckNode — do verse references and numbers in the translation
   match the source snapshot exactly (multiset comparison)?
 
 ROLE      Verification against the source snapshot.
-READS     CHUNKS, GLOSSARY, SOURCE_TERMS, TARGET_TERMS, SOURCE_NUMBERS
+READS     CHUNKS, GLOSSARY, SOURCE_NUMBERS
 WRITES    PROBLEMS["terminology"] / PROBLEMS["numbers"]
-          PROBLEMS_ROUND[bucket] (resume markers)
-DEGRADED  Without the ML stack the target terms are [] and the check
-          falls back to pure substring matching.
-
-RESUME    Both nodes run every round, so each compares its round marker
-          (PROBLEMS_ROUND[bucket]) against ITER.
+DEGRADED  none — pure code; both run every review round.
 """
 
 from __future__ import annotations
@@ -26,6 +20,7 @@ from __future__ import annotations
 from pocketflow import AsyncNode
 
 from tafsir_flow.arabic import contains_term
+from tafsir_flow.glossary import GlossaryFile
 from tafsir_flow.numbers import NumberFacts, compare_numbers
 from tafsir_flow.schemas import Chunk, Problem
 from tafsir_flow.store import Store
@@ -34,29 +29,17 @@ _MAX_PROBLEMS_PER_NODE = 200  # safety valve; report shows the cap was hit
 
 
 class TerminologyCheckNode(AsyncNode):
-    async def prep_async(self, shared: dict) -> dict | None:
-        if shared.get(Store.PROBLEMS_ROUND, {}).get(Store.TERMINOLOGY) \
-                == shared.get(Store.ITER, 0):
-            return None  # resume: this round's check is checkpoint-complete
-        return {
-            "chunks": shared[Store.CHUNKS],
-            "glossary": shared[Store.GLOSSARY],
-            "source_terms": shared[Store.SOURCE_TERMS],
-            "target_terms": shared[Store.TARGET_TERMS],
-        }
+    async def prep_async(self, shared: dict) -> dict:
+        return {"chunks": shared[Store.CHUNKS], "glossary": shared[Store.GLOSSARY]}
 
-    async def exec_async(self, prep: dict | None) -> list[Problem] | None:
-        if prep is None:
-            return None
+    async def exec_async(self, prep: dict) -> list[Problem]:
         problems: list[Problem] = []
-        glossary: dict[str, str] = prep["glossary"]
-        target_terms: dict[str, list[str]] = prep["target_terms"]
+        glossary: GlossaryFile = prep["glossary"]
         for chunk in prep["chunks"]:
-            found_spans = target_terms.get(chunk.chunk_id, [])
-            for arabic_term, translation in glossary.items():
-                if not contains_term(chunk.text, arabic_term):
-                    continue  # term not in this chunk's Arabic — skip
-                if self._covered(translation, chunk.translation, found_spans):
+            if not chunk.translation.strip():
+                continue
+            for arabic_term, translation in glossary.relevant(chunk.text).items():
+                if contains_term(chunk.translation, translation):
                     continue
                 problems.append(
                     Problem(
@@ -75,29 +58,13 @@ class TerminologyCheckNode(AsyncNode):
                     return problems
         return problems
 
-    @staticmethod
-    def _covered(translation: str, chunk_translation: str, found_spans: list[str]) -> bool:
-        """Covered = exact normalized match OR extractor found the span."""
-        if contains_term(chunk_translation, translation):
-            return True
-        return any(
-            contains_term(span, translation) or contains_term(translation, span)
-            for span in found_spans
-        )
-
-    async def post_async(self, shared: dict, _, problems: list[Problem] | None) -> str:
-        if problems is None:  # resume skip
-            return "default"
+    async def post_async(self, shared: dict, _, problems: list[Problem]) -> str:
         shared.setdefault(Store.PROBLEMS, {})[Store.TERMINOLOGY] = problems
-        shared.setdefault(Store.PROBLEMS_ROUND, {})[Store.TERMINOLOGY] = shared.get(Store.ITER, 0)
         return "default"
 
 
 class NumbersCheckNode(AsyncNode):
-    async def prep_async(self, shared: dict) -> list[tuple[Chunk, NumberFacts]] | None:
-        if shared.get(Store.PROBLEMS_ROUND, {}).get(Store.NUMBERS) \
-                == shared.get(Store.ITER, 0):
-            return None  # resume: this round's check is checkpoint-complete
+    async def prep_async(self, shared: dict) -> list[tuple[Chunk, NumberFacts]]:
         source_numbers: dict[str, NumberFacts] = shared[Store.SOURCE_NUMBERS]
         return [
             (chunk, source_numbers.get(chunk.chunk_id, NumberFacts()))
@@ -106,10 +73,8 @@ class NumbersCheckNode(AsyncNode):
         ]
 
     async def exec_async(
-        self, items: list[tuple[Chunk, NumberFacts]] | None
-    ) -> list[list[Problem]] | None:
-        if items is None:
-            return None
+        self, items: list[tuple[Chunk, NumberFacts]]
+    ) -> list[list[Problem]]:
         # pure multiset comparison per chunk — one flat pass, no dispatch
         results = []
         for chunk, source_facts in items:
@@ -127,10 +92,7 @@ class NumbersCheckNode(AsyncNode):
         return results
 
     async def post_async(self, shared: dict, _, results) -> str:
-        if results is None:  # resume skip
-            return "default"
         shared.setdefault(Store.PROBLEMS, {})[Store.NUMBERS] = [
             p for group in results for p in group
         ]
-        shared.setdefault(Store.PROBLEMS_ROUND, {})[Store.NUMBERS] = shared.get(Store.ITER, 0)
         return "default"

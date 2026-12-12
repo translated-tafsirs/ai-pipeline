@@ -7,20 +7,19 @@ ROLE      Re-attach every chunk translation to its passage and write the
           writes ``run_report.json`` summarizing the run (counts, review
           rounds, problems, degraded flags) so no run is ever a black box.
 READS     COLLECTION, PASSAGES, CHUNKS_BY_ID, ITER, LAST_PROBLEMS,
-          ITERATION_PROBLEMS, GLOSSARY, SOURCE_NAME, SOURCE_TERMS, RESUMED
+          ITERATION_PROBLEMS, GLOSSARY*, SOURCE_NAME
 WRITES    output/<translated_source_name>.json, output/run_report.json,
           RUN_REPORT
-DEGRADED  none — export always runs; the report records degraded state.
+DEGRADED  none — export always runs; the report records echo mode.
 
-RESUME    Never skipped: exporting is cheap and idempotent, and after a
-          resume it must reflect the restored state. The report records
-          whether this run resumed from a checkpoint.
+The report's ``llm`` section shows, per step, how many results came from
+the cache and how many LLM calls were actually made in this run.
 """
 
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from loguru import logger
 from pocketflow import AsyncNode
@@ -44,17 +43,18 @@ class RunSummary:
     problems_total: int
     problems_overflow: int
     glossary_terms: int
-    extraction_degraded: bool
+    glossary_terms_added: int
+    glossary_file: str
     llm_echo: bool
-    resumed: bool = False
+    llm: dict = field(default_factory=dict)  # step -> {llm_calls, cache_hits}
     output_file: str = ""
 
 
 class ExporterNode(AsyncNode):
-    def __init__(self, settings: TafsirFlowSettings, llm_echo: bool = False) -> None:
+    def __init__(self, settings: TafsirFlowSettings, llm) -> None:
         super().__init__()
         self.settings = settings
-        self.llm_echo = llm_echo
+        self.llm = llm
 
     async def prep_async(self, shared: dict) -> dict:
         summary = RunSummary(
@@ -65,10 +65,11 @@ class ExporterNode(AsyncNode):
             review_rounds=shared.get(Store.ITER, 0),
             problems_total=len(shared.get(Store.LAST_PROBLEMS, [])),
             problems_overflow=len(shared.get(Store.ITERATION_PROBLEMS, [])),
-            glossary_terms=len(shared.get(Store.GLOSSARY, {})),
-            extraction_degraded=not any(shared.get(Store.SOURCE_TERMS, {}).values()),
-            llm_echo=self.llm_echo,
-            resumed=bool(shared.get(Store.RESUMED, False)),
+            glossary_terms=len(shared[Store.GLOSSARY]),
+            glossary_terms_added=shared.get(Store.GLOSSARY_ADDED, 0),
+            glossary_file=shared.get(Store.GLOSSARY_PATH, ""),
+            llm_echo=self.llm.echo,
+            llm=self.llm.stats(),
         )
         return {
             "summary": summary,
@@ -85,8 +86,11 @@ class ExporterNode(AsyncNode):
         source: AyahCollection = prep["collection"]
         chunks_by_id: dict[str, Chunk] = prep["chunks_by_id"]
         passages: list[Passage] = prep["passages"]
+        by_passage: dict[str, list[Chunk]] = {}
+        for chunk in chunks_by_id.values():
+            by_passage.setdefault(chunk.passage_id, []).append(chunk)
         for passage in passages:
-            chunks = [c for c in chunks_by_id.values() if c.passage_id == passage.passage_id]
+            chunks = by_passage.get(passage.passage_id, [])
             translated.add_tafsir(
                 summary.translated_source_name,
                 join_translation(chunks),
