@@ -89,6 +89,19 @@ def compare_numbers(source: NumberFacts, target: NumberFacts) -> list[str]:
     return problems
 
 
+def _departure_recorded(chunk, glossary, arabic_term: str, translation: str) -> bool:
+    """Whether the translator recorded an uncertainty about this very term:
+    one whose Arabic contains it and whose reason or alternatives name the
+    glossary translation it departs from. An uncertainty about another word
+    of the same phrase does not excuse the term."""
+    for u in chunk.uncertainties:
+        if arabic_term not in glossary.relevant(u.arabic):
+            continue
+        if contains_term(" ".join([u.reason, *u.alternatives]), translation):
+            return True
+    return False
+
+
 class TerminologyCheckNode(AsyncNode):
     def __init__(self, *, enabled: bool = True) -> None:
         """``enabled=False`` in a dry run: the echo "translation" is the
@@ -107,12 +120,11 @@ class TerminologyCheckNode(AsyncNode):
         for chunk in prep["chunks"]:
             if not chunk.translation.strip():
                 continue
-            # A term the translator recorded as an uncertainty was translated
-            # by its sense here on purpose; the human reviewer decides.
-            excused = {t for u in chunk.uncertainties for t in glossary.relevant(u.arabic)}
             for arabic_term, translation in glossary.relevant(chunk.text).items():
-                if arabic_term in excused or contains_term(chunk.translation, translation):
+                if contains_term(chunk.translation, translation):
                     continue
+                if _departure_recorded(chunk, glossary, arabic_term, translation):
+                    continue  # translated by its sense here on purpose: the reviewer decides
                 problems.append(
                     Problem(
                         chunk_id=chunk.chunk_id,

@@ -125,3 +125,7 @@ def test_terminology_check_leaves_a_term_the_translator_marked_uncertain():
     marked = Uncertainty(arabic="من باب الملك", rendering="from the sense of kingship",
                          reason="glossary \"chapter\" does not fit")
     assert problems(chunk([marked])) == []
+    # An uncertainty about another word of the phrase does not excuse it.
+    other = Uncertainty(arabic="من باب الملك", rendering="kingship",
+                        reason="الملك may be kingship or possession")
+    assert [p.kind for p in problems(chunk([other]))] == ["terminology"]
