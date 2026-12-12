@@ -146,16 +146,7 @@ class TermIndex:
     def find(self, text: str) -> set[str]:
         """The ids of the terms that occur in ``text`` (longest match wins)."""
         text_keys = [word_keys(w) for w in _words(text)]
-        matches: dict[tuple[str, int], int] = {}  # (term id, start) -> length
-        for start, keys in enumerate(text_keys):
-            for key in keys:
-                for term_id, words in self._starts.get(key, ()):
-                    end = start + len(words)
-                    if (term_id, start) in matches or end > len(text_keys):
-                        continue
-                    if all(text_keys[start + i] & words[i] for i in range(1, len(words))):
-                        matches[(term_id, start)] = len(words)
-
+        matches = self._matches(text_keys)
         found: set[str] = set()
         taken = [False] * len(text_keys)
         for (term_id, start), length in sorted(matches.items(), key=lambda m: -m[1]):
@@ -166,3 +157,20 @@ class TermIndex:
                 taken[i] = True
             found.add(term_id)
         return found
+
+    def find_all(self, text: str) -> set[str]:
+        """The ids of the terms that occur in ``text``, inside a longer term too."""
+        return {term_id for term_id, _ in self._matches([word_keys(w) for w in _words(text)])}
+
+    def _matches(self, text_keys: list[frozenset[Key]]) -> dict[tuple[str, int], int]:
+        """(term id, start word) -> length in words, for every occurrence."""
+        matches: dict[tuple[str, int], int] = {}  # (term id, start) -> length
+        for start, keys in enumerate(text_keys):
+            for key in keys:
+                for term_id, words in self._starts.get(key, ()):
+                    end = start + len(words)
+                    if (term_id, start) in matches or end > len(text_keys):
+                        continue
+                    if all(text_keys[start + i] & words[i] for i in range(1, len(words))):
+                        matches[(term_id, start)] = len(words)
+        return matches

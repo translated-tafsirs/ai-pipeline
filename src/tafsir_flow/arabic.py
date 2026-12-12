@@ -63,6 +63,10 @@ def normalize_term(term: str) -> str:
     return " ".join(text.lower().split())
 
 
+# "the prophets" in the glossary also accepts "prophets" and "Allah's prophets".
+_LEADING_ARTICLE = re.compile(r"^(?:the|a|an) ")
+
+
 def contains_term(haystack: str, term: str) -> bool:
     """True if the normalized ``term`` occurs anywhere in normalized ``haystack``.
 
@@ -72,4 +76,6 @@ def contains_term(haystack: str, term: str) -> bool:
     lemma instead (``term_match.py``), because substrings of short Arabic
     terms are everywhere (``حد`` in ``حدثنا``).
     """
-    return normalize_term(term) in normalize_term(haystack)
+    needle = normalize_term(term)
+    needle = _LEADING_ARTICLE.sub("", needle) or needle
+    return needle in normalize_term(haystack)

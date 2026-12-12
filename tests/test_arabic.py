@@ -32,3 +32,10 @@ def test_normalize_term_strips_diacritics_and_folds():
 def test_contains_term_matches_across_orthographies():
     assert arabic.contains_term("قال مُوسَىٰ لموسى", "موسى")
     assert not arabic.contains_term("قال عيسى", "موسى")
+
+
+def test_contains_term_ignores_a_leading_article():
+    assert arabic.contains_term("Allah's prophets and martyrs", "the prophets")
+    assert arabic.contains_term("He is All-Merciful", "the All-Merciful")
+    assert arabic.contains_term("the", "the")  # an article alone is still matched as itself
+    assert not arabic.contains_term("the prophets", "the martyrs")

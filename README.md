@@ -181,8 +181,9 @@ successor registered in `flow.py` (the graph engine only *warns* about
 missing ones and quietly ends).
 
 **Dry run, stated honestly.** `--dry-run` uses `EchoLLM` (`llm.py`): the
-"translation" is the source text, the glossary step finds no terms, the
-critic always finds nothing, the reviewer keeps the text unchanged. That
+"translation" is the source text, the glossary step finds no terms (the
+profile's fixed renderings are still added), the terminology check is off,
+the critic always finds nothing, the reviewer keeps the text unchanged. That
 exercises the whole graph, the QUL round trip, the cache, and the number
 checks — but NOT instructor parsing or output quality; those need real API
 keys.
@@ -370,7 +371,9 @@ literally cannot return the wrong shape.
   review file; a Turkish profile; "Allah" and transliteration rules in the
   English profile; shorter prompts (about a third of the words, no example terms) and
   profiles; fixed renderings that join the glossary instead of
-  being listed in every prompt; the lingua language check removed (it misread
+  being listed in every prompt; glossary terms not found in their passage
+  dropped; the critic no longer sees the glossary (the code checks terms);
+  a leading "the/a/an" not required by the terminology check; the lingua language check removed (it misread
   transliterated English as Tagalog); a stricter glossary prompt; Claude (Haiku 5.5) config
   for a demo run, with `structured_mode` (tools or JSON) per model.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER

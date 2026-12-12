@@ -20,7 +20,6 @@ from __future__ import annotations
 
 from pocketflow import AsyncNode
 
-from tafsir_flow.glossary_file import GlossaryFile
 from tafsir_flow.nodes._batch import run_isolated
 from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Critique, Problem
@@ -40,15 +39,14 @@ class CriticNode(AsyncNode):
 
     async def prep_async(self, shared: dict) -> dict:
         chunks = [c for c in shared[Store.CHUNKS] if c.translation.strip()]
-        return {"chunks": chunks, "glossary": shared[Store.GLOSSARY]}
+        return {"chunks": chunks}
 
     async def exec_async(self, prep: dict) -> list[list[Problem]]:
-        glossary: GlossaryFile = prep["glossary"]
-
+        # No glossary in the prompt: TerminologyCheckNode checks terms exactly,
+        # and a critic shown a term list tends to "find" its terms in the text.
         async def critique(chunk: Chunk) -> list[Problem]:
             prompt, spec = self.prompts.render(
                 "critic", profile=self.profile, source=self.source,
-                glossary=glossary.relevant(chunk.text),
                 entry={"context_ref": chunk.context_ref, "verses": chunk.verses},
                 chunk=chunk.as_prompt_dict(),
             )

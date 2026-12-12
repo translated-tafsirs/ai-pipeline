@@ -78,3 +78,14 @@ def test_glossary_relevant_uses_lemmas_and_sees_new_terms():
     assert g.relevant("تلك حدود الله") == {"حد": "legal limit"}
     g.add([TermPair(arabic="علم", translation="knowledge")], "t")  # index rebuilt
     assert g.relevant("طلب العلم") == {"علم": "knowledge"}
+
+
+def test_glossary_step_keeps_only_terms_that_are_in_the_text():
+    from tafsir_flow.nodes.glossary import terms_in_text
+
+    text = "مالك يوم الدين أي مالك يوم القيامة. وفي هذا توفيق بين الدين والدنيا."
+    proposed = ["مالك يوم الدين", "يوم الدين", "توحيد", "الضالون"]
+    kept = terms_in_text([TermPair(arabic=a, translation="x") for a in proposed], text)
+    # a term inside a longer one is kept; one the model associated (توحيد for
+    # توفيق) or that is not in the passage is dropped
+    assert [t.arabic for t in kept] == ["مالك يوم الدين", "يوم الدين"]

@@ -94,3 +94,10 @@ def test_unknown_source_profile_fails_clearly(tmp_path):
     (tmp_path / "source" / "thin.yaml").write_text("name: thin\n", encoding="utf-8")
     with pytest.raises(ValueError, match="notes"):
         load_source_profile(tmp_path, "thin")
+
+
+def test_critic_is_not_shown_the_glossary(prompts, profile, source):
+    text, _ = prompts.render(
+        "critic", profile=profile, source=source, glossary=glossary(), entry=entry(), chunk=chunk()
+    )
+    assert "Moses" not in text and "checked separately" in text

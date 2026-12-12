@@ -25,6 +25,7 @@ ROLE      Verification against the source.
 READS     CHUNKS, GLOSSARY
 WRITES    PROBLEMS["terminology"] / PROBLEMS["numbers"] / PROBLEMS["sanity"]
 NOTE      Pure code (no LLM); all three run every review round.
+DRY RUN   The terminology check is off (the echo translation is Arabic).
 """
 
 from __future__ import annotations
@@ -89,12 +90,20 @@ def compare_numbers(source: NumberFacts, target: NumberFacts) -> list[str]:
 
 
 class TerminologyCheckNode(AsyncNode):
+    def __init__(self, *, enabled: bool = True) -> None:
+        """``enabled=False`` in a dry run: the echo "translation" is the
+        Arabic, so every fixed rendering (Allah, ...) would be reported."""
+        super().__init__()
+        self.enabled = enabled
+
     async def prep_async(self, shared: dict) -> dict:
         return {"chunks": shared[Store.CHUNKS], "glossary": shared[Store.GLOSSARY]}
 
     async def exec_async(self, prep: dict) -> list[Problem]:
         problems: list[Problem] = []
         glossary: GlossaryFile = prep["glossary"]
+        if not self.enabled:
+            return problems
         for chunk in prep["chunks"]:
             if not chunk.translation.strip():
                 continue

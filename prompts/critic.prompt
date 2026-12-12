@@ -14,11 +14,9 @@ Rules the translation must follow:
 {{ profile.style }}
 {{ source.notes }}
 - Honorifics: {% for ar, tr in profile.honorifics.items() %}{{ ar }} → {{ tr }}{{ "; " if not loop.last }}{% endfor %}.
-{% if glossary -%}
-- Glossary:{% for ar, tr in glossary.items() %}
-  - {{ ar }} → {{ tr }}
-{%- endfor %}
-{% endif %}
+
+Glossary terms are checked separately; do not report them.
+
 The passage comments on Quran {{ entry.context_ref }}:
 <verses>
 {{ entry.verses or "(not provided)" }}

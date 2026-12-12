@@ -33,6 +33,7 @@ from tafsir_flow.prompts import PromptLibrary
 from tafsir_flow.schemas import Chunk, Glossary, TermPair
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
+from tafsir_flow.term_match import TermIndex
 
 
 @dataclass
@@ -63,6 +64,18 @@ def make_batches(chunks: list[Chunk], batch_chars: int) -> list[Batch]:
         current.append(chunk)
     flush()
     return batches
+
+
+def terms_in_text(terms: list[TermPair], text: str, where: str = "") -> list[TermPair]:
+    """The terms whose Arabic occurs in ``text`` (by lemma). A model sometimes
+    returns a term that is not there (one it associates with the passage) or
+    one in another form than the text's; neither could ever be checked."""
+    found = TermIndex({str(i): t.arabic for i, t in enumerate(terms)}).find_all(text)
+    kept = [t for i, t in enumerate(terms) if str(i) in found]
+    dropped = [t.arabic for i, t in enumerate(terms) if str(i) not in found]
+    if dropped:
+        logger.info("Glossary {}: dropped term(s) not in the text: {}", where, "، ".join(dropped))
+    return kept
 
 
 class GlossaryNode(AsyncNode):
@@ -104,7 +117,7 @@ class GlossaryNode(AsyncNode):
             result = await self.llm.structured(
                 spec, render(glossary.relevant(batch.text)), Glossary, key_text=render({}),
             )
-            return result.terms
+            return terms_in_text(result.terms, batch.text, batch.batch_id)
 
         return await run_isolated(
             "glossary", prep["batches"], extract,
