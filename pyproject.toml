@@ -9,7 +9,8 @@ description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Ch
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    # Pocket Flow itself is vendored at src/tafsir_flow/_pocketflow.py
+    "pocketflow>=0.0.3",
+    "markdownify>=0.13",  # used by the vendored qul_tafsir.py
     "pydantic>=2.7",
     "jinja2>=3.1",
     "pyyaml>=6.0",
@@ -46,7 +47,6 @@ target-version = "py310"
 extend-exclude = [
     # vendored, kept verbatim — not linted
     "src/tafsir_flow/qul_tafsir.py",
-    "src/tafsir_flow/_pocketflow.py",
 ]
 
 [tool.ruff.lint]
