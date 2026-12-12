@@ -17,7 +17,7 @@ source_profile: classical-arabic
 
 chunker:
   # Chonkie RecursiveChunker with Arabic-aware sentence rules.
-  chunk_chars: 900      # max characters per chunk
+  chunk_chars: 3500     # max characters per chunk (most passages fit whole)
   min_chars: 24         # never keep a piece smaller than this
 
 glossary:
@@ -26,7 +26,7 @@ glossary:
   # and every run reads it first. null = <output.dir>/glossary/<language>.json
   # ("{language}" in a custom path becomes the profile code).
   path: null
-  batch_chars: 6000     # chunks per glossary call, up to this many characters
+  batch_chars: 10500    # chunks per glossary call, up to this many characters (3 full chunks)
 
 review:
   max_iterations: 3     # Aggregator <-> Reviewer loop cap

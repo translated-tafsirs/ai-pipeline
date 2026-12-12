@@ -22,8 +22,7 @@ SOURCE_NUMBERS         NumberSourceNode    dict[chunk_id, NumberFacts]
 PROBLEMS               critic / checks     dict[bucket, list[Problem]]
                                            buckets: "critic" | "terminology" | "numbers"
 ITER                   aggregator          int  (completed review rounds)
-LAST_PROBLEMS          aggregator          list[Problem] (merged, capped)
-ITERATION_PROBLEMS     aggregator          list[dict] (overflow beyond cap)
+LAST_PROBLEMS          aggregator          list[Problem] (merged; open ones after "done")
 RUN_REPORT             exporter            dict (counts, iterations, flags)
 
 The store is NOT persisted: resuming works through the LLM result cache
@@ -58,7 +57,6 @@ class Store:
     PROBLEMS = "problems"              # dict[bucket, list[Problem]]
     ITER = "iter"                      # review rounds completed
     LAST_PROBLEMS = "last_problems"    # merged problem list this round
-    ITERATION_PROBLEMS = "iteration_problems"  # overflow beyond the cap
 
     # problem buckets inside PROBLEMS (one writer each)
     CRITIC = "critic"

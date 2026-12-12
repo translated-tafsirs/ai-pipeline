@@ -7,10 +7,12 @@ lives. The flow's cycle is expressed by its return value:
   loops back to the CriticNode for a recheck.
 * ``"done"`` -> nothing to fix, or the iteration cap was reached.
 
-ROLE      Merge + dedupe problems, enforce the cap, count the round.
+ROLE      Merge + dedupe problems, count the round. There is no cap on
+          the number of problems: the reviewer works one chunk at a time
+          and only sees that chunk's problems.
 READS     PROBLEMS (critic/terminology/numbers), ITER, review.max_iterations
-WRITES    LAST_PROBLEMS (capped list), ITERATION_PROBLEMS (overflow),
-          ITER (incremented when a fix round starts)
+WRITES    LAST_PROBLEMS (all problems of this round; after "done" these are
+          the problems still open), ITER (incremented when a fix round starts)
 DEGRADED  none — pure logic.
 """
 
@@ -21,8 +23,6 @@ from pocketflow import AsyncNode
 from tafsir_flow.schemas import Problem
 from tafsir_flow.settings import ReviewConfig
 from tafsir_flow.store import Store
-
-_MAX_PROBLEMS = 50  # keep a single review round tractable for the LLM
 
 
 class AggregatorNode(AsyncNode):
@@ -42,20 +42,13 @@ class AggregatorNode(AsyncNode):
                     merged.append(problem)
         return merged
 
-    async def exec_async(self, merged: list[Problem]) -> list[Problem]:
-        return merged[:_MAX_PROBLEMS]
-
-    async def post_async(self, shared: dict, merged: list[Problem], capped) -> str:
-        overflow = merged[len(capped):]
-        shared[Store.LAST_PROBLEMS] = capped
-        if overflow:
-            shared.setdefault(Store.ITERATION_PROBLEMS, []).extend(
-                p.model_dump() for p in overflow
-            )
+    async def post_async(self, shared: dict, merged: list[Problem], _) -> str:
+        shared[Store.LAST_PROBLEMS] = merged
         rounds = shared.get(Store.ITER, 0)
-        if capped and rounds < self.config.max_iterations:
+        if merged and rounds < self.config.max_iterations:
             shared[Store.ITER] = rounds + 1
             return "fix"
-        # clean, or problems remain but the cap is reached (the report says so)
+        # clean, or problems remain after the last round: they are open and
+        # go to the review file
         shared[Store.ITER] = rounds
         return "done"

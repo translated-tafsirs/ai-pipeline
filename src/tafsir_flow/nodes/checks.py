@@ -25,8 +25,6 @@ from tafsir_flow.numbers import NumberFacts, compare_numbers
 from tafsir_flow.schemas import Chunk, Problem
 from tafsir_flow.store import Store
 
-_MAX_PROBLEMS_PER_NODE = 200  # safety valve; report shows the cap was hit
-
 
 class TerminologyCheckNode(AsyncNode):
     async def prep_async(self, shared: dict) -> dict:
@@ -54,8 +52,6 @@ class TerminologyCheckNode(AsyncNode):
                         suggestion=f"Use '{translation}' for '{arabic_term}'.",
                     )
                 )
-                if len(problems) >= _MAX_PROBLEMS_PER_NODE:
-                    return problems
         return problems
 
     async def post_async(self, shared: dict, _, problems: list[Problem]) -> str:

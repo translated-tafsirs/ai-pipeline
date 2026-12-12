@@ -11,8 +11,8 @@ so an interrupted or re-configured run never pays twice for the same work.
 load → chunk → glossary (find + translate terms, saved to a file)
      → snapshot numbers → translate → critique
      → terminology check → number check
-     → aggregate ──fix──▶ review ──recheck──▶ critique   (loop, capped)
-                └──done──▶ export (QUL grouped JSON + run report)
+     → aggregate ──fix──▶ review ──recheck──▶ critique   (loop, max_iterations rounds)
+                └──done──▶ export (QUL grouped JSON + review list + run report)
 ```
 
 ---
@@ -49,7 +49,7 @@ Nodes never call each other; they exchange data through one dict (`shared`).
 | `CriticNode` | `problems["critic"]` | `list[Problem]` | aggregator |
 | `TerminologyCheckNode` | `problems["terminology"]` | `list[Problem]` | aggregator |
 | `NumbersCheckNode` | `problems["numbers"]` | `list[Problem]` | aggregator |
-| `AggregatorNode` | `last_problems`, `iter` | capped list, round count | reviewer, exporter |
+| `AggregatorNode` | `last_problems`, `iter` | all problems of the round (open ones after the last), round count | reviewer, exporter |
 | `ExporterNode` | `run_report` | dict | you |
 
 `Passage` = one unique QUL `TafsirEntry` (a grouped ayah range).
@@ -61,7 +61,7 @@ The store is never saved; resuming works through the result cache (§4).
 ## 3. The glossary (`glossary.py`, `nodes/glossary.py`)
 
 One LLM call per **batch** of chunks (consecutive chunks of one passage, up
-to `glossary.batch_chars`, 6,000 by default) both *finds* the significant
+to `glossary.batch_chars`, 10,500 by default) both *finds* the significant
 terms and *translates* them (`prompts/glossary.prompt`). Each call is told
 which terms in its batch are already in the glossary, so it only returns
 new ones.
@@ -184,8 +184,11 @@ ruff check src tests
 Point `loader.tafsir_path` at a real book (`tafsirs/tafsir-*.json`) for a
 production run. Outputs land in `output/`: `<translated_source_name>.json`
 (QUL grouped JSON, same ayah ranges, verse text carried over),
-`run_report.json` (counts, review rounds, problems, glossary size, LLM calls
-and cache hits per step), `glossary/<language>.json`, and `checkpoint/`
+`<translated_source_name>_review.json` (the passages a person should check:
+the translator recorded an uncertainty, or a major problem was still open after
+the last review round; each with its uncertainties and open problems),
+`run_report.json` (counts, review rounds, open problems, passages needing
+review, glossary size, LLM calls and cache hits per step), `glossary/<language>.json`, and `checkpoint/`
 (the recorded LLM results).
 
 ## 7. Configuration

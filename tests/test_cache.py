@@ -79,7 +79,7 @@ def test_rerunning_a_finished_run_makes_no_llm_calls(settings, prompts, profile)
     assert sum(second.counts.values()) == 0
     report = shared2[Store.RUN_REPORT]
     assert report["llm"]["translator"] == {"llm_calls": 0, "cache_hits": len(shared2[Store.CHUNKS])}
-    for key in ("passages", "chunks", "review_rounds", "problems_total"):
+    for key in ("passages", "chunks", "review_rounds", "problems_open"):
         assert report[key] == shared1[Store.RUN_REPORT][key]
     assert [c.translation for c in shared2[Store.CHUNKS]] == [
         c.translation for c in shared1[Store.CHUNKS]

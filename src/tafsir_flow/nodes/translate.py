@@ -40,25 +40,27 @@ class TranslatorNode(AsyncNode):
     async def prep_async(self, shared: dict) -> dict:
         return {"chunks": shared[Store.CHUNKS], "glossary": shared[Store.GLOSSARY]}
 
-    async def exec_async(self, prep: dict) -> list[str]:
+    async def exec_async(self, prep: dict) -> list[TafsirTranslation]:
         glossary: GlossaryFile = prep["glossary"]
 
-        async def translate(chunk: Chunk) -> str:
+        async def translate(chunk: Chunk) -> TafsirTranslation:
             prompt, spec = self.prompts.render(
                 "translator", profile=self.profile, source=self.source,
                 glossary=glossary.relevant(chunk.text),
                 entry={"context_ref": chunk.context_ref, "verses": chunk.verses},
                 chunk=chunk.as_prompt_dict(),
             )
-            result = await self.llm.structured(spec, prompt, TafsirTranslation)
-            return result.translation
+            return await self.llm.structured(spec, prompt, TafsirTranslation)
 
         return await run_isolated(
             "translator", prep["chunks"], translate, self.concurrency,
             describe=lambda c: c.chunk_id,
         )
 
-    async def post_async(self, shared: dict, prep: dict, translations: list[str]) -> str:
-        for chunk, translation in zip(prep["chunks"], translations, strict=True):
-            chunk.translation = translation
+    async def post_async(
+        self, shared: dict, prep: dict, results: list[TafsirTranslation]
+    ) -> str:
+        for chunk, result in zip(prep["chunks"], results, strict=True):
+            chunk.translation = result.translation
+            chunk.uncertainties = list(result.uncertainties)
         return "default"

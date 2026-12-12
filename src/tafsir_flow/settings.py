@@ -33,7 +33,7 @@ class ChunkerConfig(BaseModel):
     Chonkie ``RecursiveChunker`` with Arabic-aware sentence rules.
     """
 
-    chunk_chars: int = 900  # one chunk holds at most this many characters
+    chunk_chars: int = 3500  # one chunk holds at most this many characters
     min_chars: int = 24     # never keep a piece smaller than this
 
 
@@ -48,7 +48,7 @@ class GlossaryConfig(BaseModel):
     # configured path is replaced by the profile code.
     path: Path | None = None
     # one glossary call covers consecutive chunks of a passage up to this size
-    batch_chars: int = Field(default=6000, ge=500)
+    batch_chars: int = Field(default=10500, ge=500)
 
 
 class ReviewConfig(BaseModel):

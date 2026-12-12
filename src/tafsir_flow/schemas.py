@@ -13,7 +13,7 @@ Three families of models live here:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -36,10 +36,28 @@ class Glossary(BaseModel):
         return {t.arabic: t.translation for t in self.terms}
 
 
-class TafsirTranslation(BaseModel):
-    """Response of the translator prompt (wraps free text to force clean output)."""
+class Uncertainty(BaseModel):
+    """A place where the translator had to choose between readings."""
 
-    translation: str = ""
+    arabic: str = Field(description="The short Arabic excerpt that is ambiguous")
+    rendering: str = Field(default="", description="How it was rendered in the translation")
+    reason: str = Field(
+        description="Why it is uncertain: pronoun reference, polysemy, unclear name, "
+        "doubtful reading, ..."
+    )
+    alternatives: list[str] = Field(
+        default_factory=list, description="Other plausible renderings"
+    )
+
+
+class TafsirTranslation(BaseModel):
+    """Response of the translator prompt."""
+
+    translation: str = Field(default="", description="The translation of the tafsir text only")
+    uncertainties: list[Uncertainty] = Field(
+        default_factory=list,
+        description="Genuine ambiguities only; an empty list when there are none",
+    )
 
 
 class ProblemDraft(BaseModel):
@@ -103,6 +121,7 @@ class Chunk:
     translation: str = ""
     context_ref: str = ""
     verses: str = ""
+    uncertainties: list[Uncertainty] = field(default_factory=list)  # from the translator
 
     def as_prompt_dict(self) -> dict:
         return {"text": self.text, "translation": self.translation}
