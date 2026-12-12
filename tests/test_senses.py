@@ -192,3 +192,19 @@ def test_term_only_inside_longer_terms_is_dropped():
     glossary = GlossaryFile(language="en")
     glossary.add([TermPair(arabic="الْحَسَنِ الْبَصْرِيِّ", translation="al-Hasan al-Basri")], "t")
     assert candidates([["الحسن"]], glossary, ["عن الحسن البصري قال"], contexts=5) == []
+
+
+def test_term_that_borrows_a_longer_terms_translation_is_dropped():
+    from tafsir_flow.nodes.glossary import drop_borrowed
+
+    glossary = GlossaryFile(language="tr")
+    glossary.add([TermPair(arabic="الْحَسَنِ الْبَصْرِيِّ", translation="Hasan el-Basrî")], "t")
+    decided = [
+        ("الحَسَن", [Sense(translation="Hasan el-Basrî")]),
+        ("الحَسَن بن دينار", [Sense(translation="Hasan b. Dînâr")]),
+        ("قتادة", [Sense(translation="Katâde")]),
+    ]
+    assert [a for a, _ in drop_borrowed(decided, glossary)] == ["الحَسَن بن دينار", "قتادة"]
+    # a term whose own rendering differs is kept
+    decided[0] = ("الحَسَن", [Sense(translation="Hasan")])
+    assert [a for a, _ in drop_borrowed(decided, glossary)][0] == "الحَسَن"

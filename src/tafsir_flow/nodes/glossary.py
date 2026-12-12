@@ -186,6 +186,34 @@ def vet_decisions(
     return [(arabic, senses) for arabic, _ in asked if (senses := out.get(arabic))]
 
 
+def drop_borrowed(
+    terms: list[tuple[str, list[Sense]]], glossary: GlossaryFile
+) -> list[tuple[str, list[Sense]]]:
+    """Leave out senses a term borrowed from a longer term that contains it:
+    الحسن decided as "al-Hasan al-Basri", which is how الحسن البصري is
+    translated, says who the person is rather than what the text says, and
+    would add the nisba to every bare al-Hasan. A term left with no sense
+    is dropped, so the translator renders it as written."""
+    longer = [(e.arabic, e.translations) for e in glossary.entries.values() if not e.ignore]
+    longer += [(arabic, [s.translation for s in senses]) for arabic, senses in terms]
+    out = []
+    for arabic, senses in terms:
+        index = TermIndex({"t": arabic})
+        size = len(term_keys(arabic))
+        taken = {
+            t.casefold()
+            for other, translations in longer
+            if len(term_keys(other)) > size and index.find_all(other)
+            for t in translations
+        }
+        kept = [s for s in senses if s.translation.casefold() not in taken]
+        if len(kept) < len(senses):
+            logger.info("Glossary: {} borrowed a longer term's translation", arabic)
+        if kept:
+            out.append((arabic, kept))
+    return out
+
+
 class GlossaryNode(AsyncNode):
     def __init__(
         self, llm, prompts: PromptLibrary, profile: dict, source: dict,
@@ -248,7 +276,7 @@ class GlossaryNode(AsyncNode):
             "glossary_decide", groups, decide, concurrency,
             describe=lambda g: f"{g[0].arabic}..{g[-1].arabic}",
         )
-        return [term for group in decided for term in group]
+        return drop_borrowed([term for group in decided for term in group], glossary)
 
     async def post_async(self, shared: dict, prep: dict, terms) -> str:
         glossary: GlossaryFile = prep["glossary"]

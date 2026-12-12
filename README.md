@@ -78,7 +78,10 @@ The glossary step works in three parts:
    each term's translation from those places
    (`prompts/glossary_decide.prompt`). Where the places show different
    senses, the term gets one translation per sense, each with a note on
-   when it applies; an ordinary word is left out. A term's translation is
+   when it applies; an ordinary word is left out. A sense that copies
+   the translation of a longer term containing it (الحسن as "Hasan
+   el-Basrî", the rendering of الحسن البصري) says who someone is, not
+   what the text says, and is dropped. A term's translation is
    so chosen from the whole run, not from the one passage that first
    mentioned it.
 
@@ -431,7 +434,8 @@ literally cannot return the wrong shape.
   matches الآخر in اليوم الآخر); a term's places leave out where it is part
   of a longer term (al-Hasan was decided as "al-Hasan al-Basri" from الحسن
   البصري and added the nisba to every al-Hasan), and close occurrences
-  share one place.
+  share one place; a term's sense that copies a longer term's translation
+  dropped.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless
