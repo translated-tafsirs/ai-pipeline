@@ -44,10 +44,11 @@ import json
 import os
 from pathlib import Path
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
-from tafsir_flow.arabic import contains_term, normalize_term
+from tafsir_flow.arabic import normalize_term
 from tafsir_flow.schemas import TermPair
+from tafsir_flow.term_match import TermIndex
 
 FORMAT_VERSION = 1
 
@@ -68,6 +69,7 @@ class GlossaryFile(BaseModel):
     version: int = FORMAT_VERSION
     language: str
     entries: dict[str, GlossaryEntry] = Field(default_factory=dict)
+    _index: TermIndex | None = PrivateAttr(default=None)
 
     # ------------------------------------------------------------ files
 
@@ -119,6 +121,8 @@ class GlossaryFile(BaseModel):
                 added += 1
             elif source not in entry.sources:
                 entry.sources.append(source)
+        if added:
+            self._index = None
         return added
 
     def relevant(self, text: str) -> dict[str, str]:
@@ -126,12 +130,19 @@ class GlossaryFile(BaseModel):
 
         This is what a prompt sees: only the terms of its own chunk, so the
         prompts stay small however large the glossary grows, and a chunk's
-        cache key changes only when ITS terms change.
+        cache key changes only when ITS terms change. Terms are found by
+        lemma, not substring (``term_match.py``): ``حد`` is not found in
+        ``حدثنا``, and inside a longer term the shorter one does not count.
         """
+        if self._index is None:
+            self._index = TermIndex(
+                {key: e.arabic for key, e in self.entries.items() if not e.ignore and e.translation}
+            )
+        found = self._index.find(text)
         return {
             entry.arabic: entry.translation
-            for _, entry in sorted(self.entries.items())
-            if not entry.ignore and entry.translation and contains_term(text, entry.arabic)
+            for key, entry in sorted(self.entries.items())
+            if key in found
         }
 
     def __len__(self) -> int:

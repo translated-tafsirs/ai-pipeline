@@ -81,6 +81,15 @@ file and they share their terminology.
   earlier batch in the text wins, so results don't depend on timing.
 * Prompts get only the entries that occur in their chunk, so they stay
   small however large the glossary grows.
+* **Terms are found by lemma, not by substring** (`term_match.py`, with the
+  [CAMeL Tools](https://github.com/CAMeL-Lab/camel_tools) morphological
+  analyzer). `علم` (knowledge) is found in العلم، بالعلم، علمه، علما but not
+  in أعلم، يعلمون، العلماء; `حد` is not found in حدثنا or واحد; `نبي` is found
+  in the broken plural الأنبياء. Where terms overlap, the longest wins:
+  inside `مصحف القرآن` the term `القرآن` is not separately enforced. On Ibn
+  Kathir this removed about 40% of the matches substring matching made, all
+  false. The rules and the measurements behind them are in the module
+  header.
 * A glossary file that cannot be read is an error; it is never replaced.
 
 ## 4. Resuming: the result cache (`cache.py`)
@@ -185,6 +194,8 @@ keys.
 
 ```bash
 pip install -e ".[dev]"
+pip install --no-deps "camel-tools==1.6.*"   # Arabic morphology (see below)
+camel_data -i morphology-db-msa-r13          # its 40 MB database, once per machine
 cp .env.example .env             # put provider API keys in .env
 
 tafsir-flow --dry-run            # whole graph offline, echo LLM
@@ -199,6 +210,14 @@ python -m tafsir_flow            # same as the tafsir-flow script
 pytest -q                        # all tests, fully offline
 ruff check src tests
 ```
+
+**Why `--no-deps` for CAMeL Tools:** its package requires torch and
+transformers (gigabytes), which the morphological analyzer never uses; the
+few small packages the analyzer does need are in `pyproject.toml`. pip will
+print that torch and friends are "missing" — expected. The database
+(`calima-msa-r13`) is GPL v2 and is downloaded, not shipped with this code;
+the `light` bundle of `camel_data` would add a database under an LDC
+licence, which is not used.
 
 Point `loader.tafsir_path` at a real book (`tafsirs/tafsir-*.json`) for a
 production run. Outputs are named `<source>_<language>` unless
@@ -282,9 +301,12 @@ literally cannot return the wrong shape.
 
 ## 9. Known limitations (before a real book)
 
-1. **Overlapping terms both enter the glossary** (`القرآن` and
-   `مصحف القرآن`) — legitimate as separate entries, but the terminology
-   check enforces both simultaneously.
+1. **Homographs stay ambiguous.** Unvowelled Arabic cannot tell `سنة`
+   (year) from `سنة` (sunna), or `علم` (knowledge) from `علم` (flag),
+   without reading the sentence, so both readings match. A wrong demand
+   from the terminology check then shows up in the review file. Only the
+   Arabic side is matched by lemma; the translation side is a substring
+   check (forgiving of plurals, works for Chinese).
 2. **Word numbers are invisible** ("سبع آيات" vs "seven verses") — only
    digits and verse refs are checked.
 3. **A shared glossary has a cost**: when a later book adds terms that also
@@ -309,7 +331,8 @@ literally cannot return the wrong shape.
   output name configurable (`--output-name`); sanity checks (empty, leaked
   prompt text, collapsed paragraphs, headings, wrong language via lingua);
   chunk translations joined without spaces for Chinese/Japanese; profiles
-  validated at load.
+  validated at load; glossary terms found by lemma (CAMeL Tools) instead of
+  substring, longest term winning where terms overlap.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless
