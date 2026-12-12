@@ -18,7 +18,7 @@ whole design.
 from tafsir_flow.flow import build_flow, run_pipeline
 from tafsir_flow.settings import TafsirFlowSettings, load_profile, load_source_profile
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "TafsirFlowSettings",

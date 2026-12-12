@@ -33,7 +33,7 @@ class AggregatorNode(AsyncNode):
         buckets: dict[str, list[Problem]] = shared.get(Store.PROBLEMS, {})
         merged: list[Problem] = []
         seen: set[tuple] = set()
-        for bucket in (Store.CRITIC, Store.TERMINOLOGY, Store.NUMBERS):
+        for bucket in (Store.CRITIC, Store.TERMINOLOGY, Store.NUMBERS, Store.SANITY):
             for problem in buckets.get(bucket, []):
                 key = problem.dedupe_key()
                 if key not in seen:

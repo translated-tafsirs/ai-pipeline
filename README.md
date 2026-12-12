@@ -10,7 +10,7 @@ so an interrupted or re-configured run never pays twice for the same work.
 ```
 load → chunk → glossary (find + translate terms, saved to a file)
      → translate → critique
-     → terminology check → number check
+     → terminology check → number check → sanity check
      → aggregate ──fix──▶ review ──recheck──▶ critique   (loop, max_iterations rounds)
                 └──done──▶ export (QUL grouped JSON + review list + run report)
 ```
@@ -48,6 +48,7 @@ Nodes never call each other; they exchange data through one dict (`shared`).
 | `CriticNode` | `problems["critic"]` | `list[Problem]` | aggregator |
 | `TerminologyCheckNode` | `problems["terminology"]` | `list[Problem]` | aggregator |
 | `NumbersCheckNode` | `problems["numbers"]` | `list[Problem]` | aggregator |
+| `SanityCheckNode` | `problems["sanity"]` | `list[Problem]` | aggregator |
 | `AggregatorNode` | `last_problems`, `iter` | all problems of the round (open ones after the last), round count | reviewer, exporter |
 | `ExporterNode` | `run_report` | dict | you |
 
@@ -149,8 +150,25 @@ orthographies, glossary coverage via normalized substring matching. The LLM
 critic adds judgment (faithfulness, register, honorifics); these checks add
 certainty.
 
+**Sanity checks** (`SanityCheckNode`, same file) catch translations that are
+broken rather than merely imperfect:
+
+| Check | Severity |
+|---|---|
+| empty translation | major |
+| prompt text leaked into the output (`<tafsir>`, `# Translation Instructions`, ...) | major |
+| source has 3+ paragraphs, translation has 1 (paragraphs collapsed) | major |
+| different number of headings | minor |
+| translation (200+ characters) is not in the target language — detected with [lingua](https://github.com/pemistahl/lingua-py), which knows 75 languages | major |
+
+The language check is off in a dry run (the echo "translation" is Arabic),
+and skipped with a warning when lingua does not know the profile's `code`.
+There is deliberately **no length-ratio check**: how long a translation
+should be differs by language and by passage, and without real translations
+to calibrate on it would flag good text.
+
 **The review loop is owned by one node.** `AggregatorNode` merges and dedupes
-all problem buckets, caps the list at 50, increments the round counter, and
+all problem buckets (no cap: every problem is kept), increments the round counter, and
 returns `"fix"` or `"done"`. `ReviewerNode` always returns `"recheck"`; it
 never decides to stop. Every action string a node returns must have a
 successor registered in `flow.py` (the graph engine only *warns* about
@@ -187,12 +205,42 @@ production run. Outputs are named `<source>_<language>` unless
 `output.translated_source_name` or `--output-name` says otherwise, and land in
 `output/`: `<translated_source_name>.json`
 (QUL grouped JSON, same ayah ranges, verse text carried over),
-`<translated_source_name>_review.json` (the passages a person should check:
-the translator recorded an uncertainty, or a major problem was still open after
-the last review round; each with its uncertainties and open problems),
+`<translated_source_name>_review.json` (the passages a person should check),
 `run_report.json` (counts, review rounds, open problems, passages needing
 review, glossary size, LLM calls and cache hits per step), `glossary/<language>.json`, and `checkpoint/`
 (the recorded LLM results).
+
+### Output contract (what the review server reads)
+
+| File | Shape |
+|---|---|
+| `<name>.json` | QUL grouped tafsir JSON, same keys and ayah ranges as the source, translated `text` |
+| `<name>_review.json` | `{"passages": [entry, ...]}` in source order (below) |
+| `glossary/<language>.json` | the glossary (§3); hand-editable, `"ignore": true` drops a term |
+| `run_report.json` | summary of the run, for humans and dashboards |
+
+A passage is in the review file when the translator recorded an uncertainty,
+or a *major* problem was still open after the last review round. Each entry:
+
+```json
+{
+  "group_key": "2:1",
+  "ayah_keys": ["2:1", "2:2"],
+  "reasons": ["uncertainty", "open_major_problem"],
+  "uncertainties": [
+    {"chunk_id": "...", "arabic": "short excerpt", "rendering": "how it was rendered",
+     "reason": "why it is uncertain"}
+  ],
+  "open_problems": [
+    {"chunk_id": "...", "kind": "faithfulness | terminology | number | reference | style | structure | language | other",
+     "severity": "minor | major", "quote": "span from the translation",
+     "explanation": "...", "suggestion": "..."}
+  ]
+}
+```
+
+`group_key` and `ayah_keys` match the keys in `<name>.json`, so a review
+item points straight at the passage to edit.
 
 ## 7. Configuration
 
@@ -218,8 +266,19 @@ literally cannot return the wrong shape.
 * **New deterministic check** — a node that reads the chunks and writes a
   `problems[...]` bucket; the aggregator picks the bucket up automatically.
 * **New store key** — add the constant + doc row in `store.py`.
-* **New language** — add `profiles/<code>.yaml`; it gets its own glossary
-  file.
+* **New language** — copy `profiles/en.yaml` to `profiles/<code>.yaml` and
+  rewrite it for that language. Nothing else in the pipeline assumes
+  English:
+  * `code` must be an ISO 639-1 code (`zh`, `ur`, `fr`, `pt-BR`): it names
+    the glossary file and tells the language check what to expect.
+  * Every key of `en.yaml` is required; a missing one is an error at start,
+    listing what is missing.
+  * Chunk translations are joined with a space, or with none between
+    Chinese/Japanese characters (Unicode line-break classes decide this;
+    Korean keeps its spaces).
+  * The number check compares digits, so ask for digits in `style_notes`
+    (`70`, not `七十`) if you want numbers checked; Arabic-Indic and Persian
+    digits are understood.
 
 ## 9. Known limitations (before a real book)
 
@@ -242,6 +301,15 @@ literally cannot return the wrong shape.
 
 ## 11. Changelog (highlights)
 
+* **0.6.0** — feature-complete for the review server. Footnotes and
+  paragraphs kept; HTML → Markdown through a custom markdownify converter;
+  a source profile for classical Arabic; verse citations kept in the
+  source's shape (`[al-Ḥijr: 87]`); translator uncertainties and a
+  `<name>_review.json` of passages to check; truncated responses detected;
+  output name configurable (`--output-name`); sanity checks (empty, leaked
+  prompt text, collapsed paragraphs, headings, wrong language via lingua);
+  chunk translations joined without spaces for Chinese/Japanese; profiles
+  validated at load.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

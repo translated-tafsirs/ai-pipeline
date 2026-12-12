@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tafsir-flow"
-version = "0.5.0"
+version = "0.6.0"
 description = "Pocket Flow pipeline for tafsir translation: QUL-native input, Chonkie chunking, a persistent LLM-built glossary, LLM translation, critique, review, and resumable runs."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,6 +20,8 @@ dependencies = [
     "litellm>=1.60",
     "instructor>=1.16",
     "tenacity>=8.2",
+    "lingua-language-detector>=2.0",  # sanity check: is the translation in the target language
+    "regex>=2023.0",  # Unicode properties (line-break class) for joining chunk translations
 ]
 
 [project.optional-dependencies]

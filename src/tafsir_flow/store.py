@@ -19,7 +19,7 @@ GLOSSARY               GlossaryNode        glossary.GlossaryFile
 GLOSSARY_ADDED         GlossaryNode        int  (terms added by this run)
 GLOSSARY_PATH          GlossaryNode        str  (the glossary file)
 PROBLEMS               critic / checks     dict[bucket, list[Problem]]
-                                           buckets: "critic" | "terminology" | "numbers"
+                                           buckets: "critic" | "terminology" | "numbers" | "sanity"
 ITER                   aggregator          int  (completed review rounds)
 LAST_PROBLEMS          aggregator          list[Problem] (merged; open ones after "done")
 RUN_REPORT             exporter            dict (counts, iterations, flags)
@@ -60,6 +60,7 @@ class Store:
     CRITIC = "critic"
     TERMINOLOGY = "terminology"
     NUMBERS = "numbers"
+    SANITY = "sanity"
 
     # -- reporting ----------------------------------------------------------
     RUN_REPORT = "run_report"

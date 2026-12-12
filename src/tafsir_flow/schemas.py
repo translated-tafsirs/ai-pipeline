@@ -63,7 +63,10 @@ class TafsirTranslation(BaseModel):
 class ProblemDraft(BaseModel):
     """One problem as produced by the critic prompt (no chunk stamp yet)."""
 
-    kind: Literal["faithfulness", "terminology", "number", "reference", "style", "other"] = "other"
+    kind: Literal[
+        "faithfulness", "terminology", "number", "reference", "style",
+        "structure", "language", "other",
+    ] = "other"
     severity: Literal["minor", "major"] = "major"
     quote: str = Field(default="", description="Exact offending span from the translation")
     explanation: str = ""

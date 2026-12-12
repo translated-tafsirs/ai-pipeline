@@ -138,6 +138,15 @@ def _resolve(path: Path, root: Path) -> Path:
     return path if path.is_absolute() else (root / path).resolve()
 
 
+# Every key the prompts read from a target profile. ``code`` is an ISO 639-1
+# language code ("en", "zh", "ur"; "pt-BR" is fine): it names the glossary
+# and output files and tells the language check what to expect.
+PROFILE_KEYS = (
+    "code", "name", "register", "audience", "honorifics", "transliteration",
+    "verse_references", "diacritics", "glossary", "style_notes",
+)
+
+
 def load_profile(profiles_dir: Path, code: str) -> dict:
     """Load ``profiles/<code>.yaml`` — the target-language style sheet.
 
@@ -148,8 +157,9 @@ def load_profile(profiles_dir: Path, code: str) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Unknown profile '{code}' (expected {path})")
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or "code" not in data:
-        raise ValueError(f"Profile {path} must be a mapping with a 'code' key")
+    missing = [k for k in PROFILE_KEYS if not isinstance(data, dict) or k not in data]
+    if missing:
+        raise ValueError(f"Profile {path} is missing: {', '.join(missing)}")
     return data
 
 

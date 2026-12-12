@@ -18,6 +18,8 @@ Graph (single linear pass + one review cycle)::
       |  "default"
     NumbersCheckNode            numbers/refs match source (pure code)
       |  "default"
+    SanityCheckNode             empty, leaked prompt, paragraphs, language
+      |  "default"
     AggregatorNode              merge problems; decide:
       |  "fix" --> ReviewerNode -- "recheck" --> CriticNode  (loop)
       |  "done"
@@ -43,7 +45,7 @@ from pocketflow import AsyncFlow
 
 from tafsir_flow.cache import CachingLLM, ResultCache
 from tafsir_flow.nodes.aggregate import AggregatorNode
-from tafsir_flow.nodes.check import NumbersCheckNode, TerminologyCheckNode
+from tafsir_flow.nodes.check import NumbersCheckNode, SanityCheckNode, TerminologyCheckNode
 from tafsir_flow.nodes.chunk import ChunkerNode
 from tafsir_flow.nodes.critique import CriticNode
 from tafsir_flow.nodes.export import ExporterNode
@@ -72,6 +74,7 @@ def build_flow(
     critic = CriticNode(llm, prompts, profile, source, concurrency)
     check_terms = TerminologyCheckNode()
     check_numbers = NumbersCheckNode()
+    check_sanity = SanityCheckNode(profile, check_language=not llm.echo)
     aggregator = AggregatorNode(settings.review)
     reviewer = ReviewerNode(llm, prompts, profile, source, concurrency)
     exporter = ExporterNode(settings, llm, profile["code"])
@@ -82,7 +85,8 @@ def build_flow(
     translator - "default" >> critic
     critic - "default" >> check_terms
     check_terms - "default" >> check_numbers
-    check_numbers - "default" >> aggregator
+    check_numbers - "default" >> check_sanity
+    check_sanity - "default" >> aggregator
     aggregator - "fix" >> reviewer
     reviewer - "recheck" >> critic
     aggregator - "done" >> exporter
