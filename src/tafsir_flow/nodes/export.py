@@ -32,6 +32,11 @@ from tafsir_flow.schemas import Chunk, Passage, Problem
 from tafsir_flow.settings import TafsirFlowSettings
 from tafsir_flow.store import Store
 
+# Version of the <name>_review.json format (read by the review server).
+# Raise it when an existing field changes meaning or is removed; adding a
+# field keeps the version.
+REVIEW_FORMAT_VERSION = 1
+
 
 @dataclass
 class RunSummary:
@@ -122,7 +127,11 @@ class ExporterNode(AsyncNode):
         summary.passages_needing_review = len(review)
         review_path = out_dir / f"{summary.translated_source_name}_review.json"
         review_path.write_text(
-            json.dumps({"passages": review}, ensure_ascii=False, indent=2), encoding="utf-8"
+            json.dumps(
+                {"version": REVIEW_FORMAT_VERSION, "passages": review},
+                ensure_ascii=False, indent=2,
+            ),
+            encoding="utf-8",
         )
         summary.review_file = str(review_path)
         report = asdict(summary)

@@ -16,7 +16,9 @@ from tafsir_flow.store import Store
 
 def _review(shared: dict) -> list[dict]:
     path = Path(shared[Store.RUN_REPORT]["review_file"])
-    return json.loads(path.read_text(encoding="utf-8"))["passages"]
+    document = json.loads(path.read_text(encoding="utf-8"))
+    assert document["version"] == 1  # the review server relies on this
+    return document["passages"]
 
 
 class UncertainLLM(EchoLLM):
