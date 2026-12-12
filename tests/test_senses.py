@@ -124,7 +124,8 @@ def test_decisions_are_vetted():
         TermDecision(arabic="الزكاة", senses=[Sense(translation="zakāh")]),  # not asked
     ]
     vetted = dict(vet_decisions(decisions, group))
-    assert list(vetted) == ["باب", "الصلاة"]
+    assert list(vetted) == ["باب", "الملك", "الصلاة"]
+    assert vetted["الملك"] == []  # no term: kept without senses
     assert vetted["باب"] == BAB
     assert vetted["الصلاة"] == [Sense(translation="prayer")]
 
@@ -204,7 +205,17 @@ def test_term_that_borrows_a_longer_terms_translation_is_dropped():
         ("الحَسَن بن دينار", [Sense(translation="Hasan b. Dînâr")]),
         ("قتادة", [Sense(translation="Katâde")]),
     ]
-    assert [a for a, _ in drop_borrowed(decided, glossary)] == ["الحَسَن بن دينار", "قتادة"]
+    kept = drop_borrowed(decided, glossary)
+    assert [(a, bool(senses)) for a, senses in kept] == [
+        ("الحَسَن", False), ("الحَسَن بن دينار", True), ("قتادة", True)
+    ]
     # a term whose own rendering differs is kept
     decided[0] = ("الحَسَن", [Sense(translation="Hasan")])
     assert [a for a, _ in drop_borrowed(decided, glossary)][0] == "الحَسَن"
+
+
+def test_a_term_decided_to_be_no_term_is_not_asked_again():
+    glossary = GlossaryFile(language="en")
+    assert glossary.add_term("اليهود", [], "book", ignore=True)
+    assert glossary.relevant("قال اليهود") == {}  # never shown to a prompt
+    assert candidates([["اليهود"]], glossary, ["قال اليهود"], contexts=5) == []

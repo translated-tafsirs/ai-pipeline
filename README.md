@@ -81,7 +81,9 @@ The glossary step works in three parts:
    when it applies; an ordinary word is left out. A sense that copies
    the translation of a longer term containing it (الحسن as "Hasan
    el-Basrî", the rendering of الحسن البصري) says who someone is, not
-   what the text says, and is dropped. A term's translation is
+   what the text says, and is dropped. A term left without a translation
+   is kept with `"ignore": true`, so a later or resumed run does not ask
+   about it again. A term's translation is
    so chosen from the whole run, not from the one passage that first
    mentioned it.
 
@@ -435,7 +437,8 @@ literally cannot return the wrong shape.
   of a longer term (al-Hasan was decided as "al-Hasan al-Basri" from الحسن
   البصري and added the nisba to every al-Hasan), and close occurrences
   share one place; a term's sense that copies a longer term's translation
-  dropped.
+  dropped; terms decided to need no fixed translation kept as ignored
+  (they were asked about again on every resume).
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

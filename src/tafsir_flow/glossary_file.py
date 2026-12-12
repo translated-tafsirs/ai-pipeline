@@ -157,16 +157,21 @@ class GlossaryFile(BaseModel):
             for p in pairs
         )
 
-    def add_term(self, arabic: str, senses: list[Sense], source: str, note: str = "") -> bool:
+    def add_term(
+        self, arabic: str, senses: list[Sense], source: str, note: str = "",
+        ignore: bool = False,
+    ) -> bool:
         """Add a new term; an existing one (same normalized Arabic, or the
-        same lemmas) only gains ``source``. Returns whether it was added."""
+        same lemmas) only gains ``source``. Returns whether it was added.
+        With ``ignore`` the term is kept without senses: it is known (no
+        later run asks about it again) but never shown to a prompt."""
         arabic = arabic.strip()
         senses = [
             Sense(translation=s.translation.strip(), when=s.when.strip())
             for s in senses if s.translation.strip()
         ]
         key = normalize_term(arabic)
-        if not key or not senses:
+        if not key or not (senses or ignore):
             return False
         entry = self.find(arabic)
         if entry is not None:
@@ -176,7 +181,8 @@ class GlossaryFile(BaseModel):
         if len(senses) == 1:
             senses[0].when = ""
         self.entries[key] = GlossaryEntry(
-            arabic=arabic, senses=senses, note=note.strip(), sources=[source]
+            arabic=arabic, senses=[] if ignore else senses, note=note.strip(),
+            ignore=ignore, sources=[source],
         )
         if self._by_lemmas is not None:
             self._by_lemmas.append((term_keys(arabic), self.entries[key]))

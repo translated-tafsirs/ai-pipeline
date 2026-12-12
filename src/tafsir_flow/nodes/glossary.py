@@ -163,7 +163,7 @@ def vet_decisions(
     """The decisions for the terms that were asked about (the asked
     spelling is kept), with glosses in parentheses cut from renderings:
     "prayer (ṣalāh)" becomes "prayer", since the translator uses them
-    verbatim. Terms marked as no term are left out."""
+    verbatim. A term marked as no term has no senses."""
     asked = [(c.arabic, term_keys(c.arabic)) for c in group]
     out: dict[str, list[Sense]] = {}
     for decision in decisions:
@@ -183,7 +183,7 @@ def vet_decisions(
             if rendering.strip():
                 senses.append(Sense(translation=rendering.strip(), when=sense.when.strip()))
         out[arabic] = senses
-    return [(arabic, senses) for arabic, _ in asked if (senses := out.get(arabic))]
+    return [(arabic, out[arabic]) for arabic, _ in asked if arabic in out]
 
 
 def drop_borrowed(
@@ -193,7 +193,7 @@ def drop_borrowed(
     الحسن decided as "al-Hasan al-Basri", which is how الحسن البصري is
     translated, says who the person is rather than what the text says, and
     would add the nisba to every bare al-Hasan. A term left with no sense
-    is dropped, so the translator renders it as written."""
+    has none, so the translator renders it as written."""
     longer = [(e.arabic, e.translations) for e in glossary.entries.values() if not e.ignore]
     longer += [(arabic, [s.translation for s in senses]) for arabic, senses in terms]
     out = []
@@ -209,8 +209,7 @@ def drop_borrowed(
         kept = [s for s in senses if s.translation.casefold() not in taken]
         if len(kept) < len(senses):
             logger.info("Glossary: {} borrowed a longer term's translation", arabic)
-        if kept:
-            out.append((arabic, kept))
+        out.append((arabic, kept))
     return out
 
 
@@ -281,7 +280,15 @@ class GlossaryNode(AsyncNode):
     async def post_async(self, shared: dict, prep: dict, terms) -> str:
         glossary: GlossaryFile = prep["glossary"]
         source = shared[Store.SOURCE_NAME]
-        added = sum(glossary.add_term(arabic, senses, source) for arabic, senses in terms)
+        # A term decided to have no fixed translation is kept as ignored, so
+        # that a later run (or a resumed one) does not ask about it again.
+        added = sum(
+            glossary.add_term(
+                arabic, senses, source, ignore=not senses,
+                note="" if senses else "no fixed translation (glossary step)",
+            )
+            for arabic, senses in terms
+        )
         glossary.save(self.path)
         logger.info("Glossary {}: {} new term(s), {} in total", self.path, added, len(glossary))
         shared[Store.GLOSSARY] = glossary
