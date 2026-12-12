@@ -30,8 +30,10 @@ class LoaderConfig(BaseModel):
 class HygieneConfig(BaseModel):
     """Text clean-up applied before chunking (documents.py)."""
 
-    # QUL entries may embed HTML (<p>, <em>, ...). Strip it so the LLM
-    # translates prose, not markup, and the export contains no tags.
+    # QUL entries are HTML (<p>, <div>, <h3>, <span> ...). Turn it into
+    # blank-line paragraphs and "### " headings so the LLM translates prose,
+    # not markup, and the export keeps the paragraphs. [[...]] footnotes are
+    # removed either way.
     strip_html: bool = True
 
 

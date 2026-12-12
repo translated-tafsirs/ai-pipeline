@@ -122,11 +122,19 @@ the cache and how many calls were actually made.
 
 ## 5. The design decisions that matter
 
+**Clean source, kept paragraphs.** `documents.py` first removes the
+editors' `[[...]]` footnotes (manuscript variants, hadith references; about
+65k across the QUL tafsirs). It then turns the QUL HTML into paragraphs
+separated by blank lines, with `### ` headings for `<h3>`. Hard line wraps
+inside a paragraph (as-Saadi) become spaces. Single brackets such as
+`[الْحَدِيثِ]` are the editor's insertions into the text itself, so they stay.
+
 **Chonkie for chunking.** `services/chunking.py` wraps Chonkie's
 `RecursiveChunker` with Arabic-aware rules (paragraphs → sentences including
 `؟` `؛` → clauses → words). Chunks fit a character budget *and* end at
-sentence boundaries, so translations stay coherent and the exporter can
-re-join them with spaces.
+paragraph or sentence boundaries. The exporter re-joins them with a blank
+line where the source chunk ended a paragraph and with a space otherwise,
+so the translation keeps the source's paragraphs.
 
 **Glossary-first translation.** The glossary is complete before the first
 chunk is translated, and its relevant entries are injected into the

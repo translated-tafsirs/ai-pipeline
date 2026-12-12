@@ -12,7 +12,9 @@ loader:
   limit: null
 
 hygiene:
-  # Strip embedded HTML from entries before chunking (LLM translates prose).
+  # Editors' [[...]] footnotes are always removed. With strip_html, the QUL
+  # HTML becomes paragraphs (blank lines) and "### " headings; the export
+  # keeps that paragraph structure.
   strip_html: true
 
 chunker:
