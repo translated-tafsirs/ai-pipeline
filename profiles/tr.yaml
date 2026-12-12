@@ -20,6 +20,7 @@ fixed:
   الله: Allah
   الرحمن: Rahmân
   الرحيم: Rahîm
+  سورة: sure
   سنة:
     - {translation: sünnet, when: "Peygamber'in uygulaması ya da konulmuş bir uygulama"}
     - {translation: yıl, when: bir zaman süresi}

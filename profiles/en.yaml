@@ -27,6 +27,7 @@ fixed:
   إسناد: isnād
   إجماع: ijmāʿ
   إيمان: īmān
+  سورة: surah
   سنة:
     - {translation: sunnah, when: "the Prophet's practice, or a practice laid down"}
     - {translation: year, when: a period of time}
