@@ -35,6 +35,7 @@ KNOWN TERMS
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 
 from loguru import logger
@@ -132,15 +133,28 @@ def candidates(
                 continue
             terms.append(term)
             keys.append(term_key)
-    index = TermIndex({str(i): t for i, t in enumerate(terms)})
+    # The glossary's terms are indexed too, so that a new term inside a
+    # longer one (الحسن in الحسن البصري) is not shown there: the translator
+    # gets the longer term in those places, never the shorter one.
+    known = {f"g{key}": e.arabic for key, e in glossary.entries.items() if not e.ignore}
+    index = TermIndex({str(i): t for i, t in enumerate(terms)} | known)
     places: dict[str, list[str]] = {str(i): [] for i in range(len(terms))}
+    counts: Counter[str] = Counter()
+    inside: set[str] = set()  # terms that occur inside a longer term
     for text in texts:
         for term_id, found_places in index.snippets(text).items():
-            places[term_id].extend(found_places)
-    return [
-        Candidate(arabic=t, count=len(places[str(i)]), places=spread(places[str(i)], contexts))
-        for i, t in enumerate(terms)
-    ]
+            if term_id in places:
+                places[term_id].extend(found_places)
+        counts.update(index.counts(text))
+        inside |= index.find_all(text)
+    kept = []
+    for i, t in enumerate(terms):
+        if not counts[str(i)] and str(i) in inside:
+            logger.info("Glossary: dropped {} (only inside longer terms)", t)
+            continue
+        found_places = spread(places[str(i)], contexts)
+        kept.append(Candidate(arabic=t, count=counts[str(i)], places=found_places))
+    return kept
 
 
 def vet_decisions(

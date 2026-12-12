@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import cache, lru_cache
 
 from tafsir_flow.arabic import normalize_term
@@ -183,7 +183,10 @@ def _term_word_keys(word: str) -> frozenset[Key]:
     # أَلْجَنَه + pronoun, is read as جنة
     if found:
         form, readings, nominal = found[0]
-        exact = [a for a in readings if _dediac(a["lex"]) == _dediac(form)]
+        written = _dediac(form)
+        if written.startswith("ال") and len(written) > 3:
+            written = written[2:]  # الآخرة is the lemma آخرة, not also آخر
+        exact = [a for a in readings if _dediac(a["lex"]) == written]
         return frozenset((a["lex"], nominal) for a in exact or readings)
     return frozenset({("=" + _dediac(candidates[-1]), False)})
 
@@ -233,10 +236,15 @@ class TermIndex:
 
     def find(self, text: str) -> set[str]:
         """The ids of the terms that occur in ``text`` (longest match wins)."""
-        text_keys = [word_keys(w) for w in _words(text)]
-        matches = self._matches(text_keys)
-        found: set[str] = set()
-        taken = [False] * len(text_keys)
+        return {term_id for term_id, _, _ in self._longest(text)[1]}
+
+    def _longest(self, text: str) -> tuple[list[str], list[tuple[str, int, int]]]:
+        """The words of ``text``, and the term occurrences (id, start,
+        length) that are not inside a longer one, in text order."""
+        words = _words(text)
+        matches = self._matches([word_keys(w) for w in words])
+        kept: list[tuple[str, int, int]] = []
+        taken = [False] * len(words)
         # Longest first; ties by position, then id, so the result never
         # depends on set order (it is part of a prompt, hence a cache key).
         order = sorted(matches.items(), key=lambda m: (-m[1], m[0][1], m[0][0]))
@@ -246,20 +254,28 @@ class TermIndex:
                 continue  # rule 6: inside a longer term
             for i in span:
                 taken[i] = True
-            found.add(term_id)
-        return found
+            kept.append((term_id, start, length))
+        return words, sorted(kept, key=lambda m: (m[1], m[0]))
 
     def snippets(self, text: str, window: int = 8) -> dict[str, list[str]]:
-        """term id -> each place the term occurs in ``text`` (inside a longer
-        term too), as the term with up to ``window`` words on either side.
-        In text order; punctuation is not kept."""
-        words = _words(text)
-        matches = self._matches([word_keys(w) for w in words])
-        out: dict[str, list[str]] = defaultdict(list)
-        for (term_id, start), length in sorted(matches.items(), key=lambda m: (m[0][1], m[0][0])):
+        """term id -> the places the term occurs in ``text`` (not inside a
+        longer term), as the term with up to ``window`` words on either
+        side; occurrences whose windows overlap share one place. In text
+        order; punctuation is not kept."""
+        words, occurrences = self._longest(text)
+        spans: dict[str, list[list[int]]] = defaultdict(list)
+        for term_id, start, length in occurrences:
             lo, hi = max(0, start - window), min(len(words), start + length + window)
-            out[term_id].append(" ".join(words[lo:hi]))
-        return dict(out)
+            term_spans = spans[term_id]
+            if term_spans and lo < term_spans[-1][1]:
+                term_spans[-1][1] = max(term_spans[-1][1], hi)
+            else:
+                term_spans.append([lo, hi])
+        return {t: [" ".join(words[lo:hi]) for lo, hi in s] for t, s in spans.items()}
+
+    def counts(self, text: str) -> Counter[str]:
+        """term id -> how often the term occurs in ``text``, not inside a longer term."""
+        return Counter(term_id for term_id, _, _ in self._longest(text)[1])
 
     def find_all(self, text: str) -> set[str]:
         """The ids of the terms that occur in ``text``, inside a longer term too."""

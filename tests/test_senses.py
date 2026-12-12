@@ -172,3 +172,23 @@ def test_a_term_is_decided_once_from_places_in_several_passages(settings, prompt
     assert [c["group_key"] for c in choices] == ["1:1", "1:2"]
     assert all(c["arabic"] == "باب" and c["used"] == [] for c in choices)  # echo: Arabic
     assert shared[Store.GLOSSARY].entries["باب"].senses == BAB
+
+
+def test_candidate_places_leave_out_longer_terms():
+    """al-Hasan's places are where the name stands alone: inside الحسن
+    البصري the translator gets the longer term, so the decision must not
+    be made from it (it would read "al-Hasan al-Basri" into every al-Hasan)."""
+    glossary = GlossaryFile(language="en")
+    glossary.add([TermPair(arabic="الْحَسَنِ الْبَصْرِيِّ", translation="al-Hasan al-Basri")], "t")
+    texts = ["حدثنا الحسن بن دينار عن الحسن البصري قال", "قال الحسن يعني الشك"]
+    found = [["الحسن", "الحسن بن دينار"], ["الحسن"]]
+    by_term = {c.arabic: c for c in candidates(found, glossary, texts, contexts=5)}
+    assert by_term["الحسن"].count == 1
+    assert by_term["الحسن"].places == ["قال الحسن يعني الشك"]
+    assert by_term["الحسن بن دينار"].count == 1
+
+
+def test_term_only_inside_longer_terms_is_dropped():
+    glossary = GlossaryFile(language="en")
+    glossary.add([TermPair(arabic="الْحَسَنِ الْبَصْرِيِّ", translation="al-Hasan al-Basri")], "t")
+    assert candidates([["الحسن"]], glossary, ["عن الحسن البصري قال"], contexts=5) == []

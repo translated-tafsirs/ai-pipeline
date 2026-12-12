@@ -166,3 +166,18 @@ def test_a_term_written_with_the_article_is_read_with_it():
     # it is باب with the article.
     assert found("الباب", "باب ما جاء في التفسير")
     assert found("الْبَاب", "فهو من باب الملك")
+
+
+def test_snippets_merge_close_occurrences():
+    index = TermIndex({"t": "الْحَمْد"})
+    text = "قوله الحمد لله حمد نفسه والحمد شكر النعمة " + "كلمة " * 30 + "الحمد لله"
+    places = index.snippets(text, window=3)["t"]
+    assert len(places) == 2
+    assert index.counts(text)["t"] == 4  # حمد in "حمد نفسه" is the same noun
+
+
+def test_feminine_term_does_not_match_its_masculine():
+    """الآخرة (the Hereafter) is not الآخر (the Last, in اليوم الآخر)."""
+    index = TermIndex({"t": "الْآخِرَة"})
+    assert index.find("وباليوم الآخِرِ") == set()
+    assert index.find("وبالآخرة هم يوقنون") == {"t"}

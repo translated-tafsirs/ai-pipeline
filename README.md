@@ -70,7 +70,10 @@ The glossary step works in three parts:
 2. **Places.** The same term proposed by several batches is one candidate.
    The code finds every place it occurs in the run's text, by lemma and
    vowel marks, and keeps the count and up to `glossary.contexts` (5)
-   places spread over the text.
+   places spread over the text. Only places where the term stands alone
+   count: inside a longer term (الحسن in الحسن البصري) the translator gets
+   the longer one, so those places would mislead the decision. A term
+   found only inside longer terms is dropped.
 3. **Decide.** One call per `glossary.decide_terms` (20) candidates decides
    each term's translation from those places
    (`prompts/glossary_decide.prompt`). Where the places show different
@@ -424,7 +427,11 @@ literally cannot return the wrong shape.
   the places it occurs in the whole run) and glossary terms with several
   senses, each with when it applies (glossary file version 2; the review
   file's `sense_choices`); a term written with ال read with the article
-  (الباب is باب, not أَلْباب).
+  (الباب is باب, not أَلْباب), and by its own lemma only (الآخرة no longer
+  matches الآخر in اليوم الآخر); a term's places leave out where it is part
+  of a longer term (al-Hasan was decided as "al-Hasan al-Basri" from الحسن
+  البصري and added the nisba to every al-Hasan), and close occurrences
+  share one place.
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless
