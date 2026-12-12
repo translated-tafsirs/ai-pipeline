@@ -15,22 +15,23 @@ def chunk():
     return {"text": "قال المفسرون عن آية الكرسي.", "translation": "The exegetes said..."}
 
 
-def test_translator_prompt_renders(prompts, profile):
+def test_translator_prompt_renders(prompts, profile, source):
     text, spec = prompts.render(
-        "translator", profile=profile, glossary=glossary(), entry=entry(), chunk=chunk()
+        "translator", profile=profile, source=source,
+        glossary=glossary(), entry=entry(), chunk=chunk(),
     )
     assert "Moses" in text and "2:255" in text and spec.model == "translator"
 
 
-def test_critic_prompt_renders(prompts, profile):
+def test_critic_prompt_renders(prompts, profile, source):
     text, spec = prompts.render(
-        "critic", profile=profile, glossary=glossary(), entry=entry(), chunk=chunk()
+        "critic", profile=profile, source=source, glossary=glossary(), entry=entry(), chunk=chunk()
     )
     assert spec.response_model_name == "Critique"
     assert "arabic_source" in text
 
 
-def test_reviewer_prompt_renders_with_problems(prompts, profile):
+def test_reviewer_prompt_renders_with_problems(prompts, profile, source):
     problems = [
         {
             "severity": "major", "kind": "terminology",
@@ -38,30 +39,61 @@ def test_reviewer_prompt_renders_with_problems(prompts, profile):
         }
     ]
     text, spec = prompts.render(
-        "reviewer", profile=profile, glossary=glossary(), entry=entry(),
+        "reviewer", profile=profile, source=source, glossary=glossary(), entry=entry(),
         chunk=chunk(), problems=problems,
     )
     assert "[major] terminology" in text and spec.response_model_name is None
 
 
-def test_glossary_prompt_renders(prompts, profile):
+def test_glossary_prompt_renders(prompts, profile, source):
     text, spec = prompts.render(
-        "glossary", profile=profile, context_ref="2:255",
+        "glossary", profile=profile, source=source, context_ref="2:255",
         known={"موسى": "Moses"}, text="قال موسى لقومه.",
     )
     assert spec.response_model_name == "Glossary" and spec.model == "glossary"
     assert "موسى -> Moses" in text and "قال موسى لقومه." in text
 
 
-def test_glossary_prompt_without_known_terms(prompts, profile):
+def test_glossary_prompt_without_known_terms(prompts, profile, source):
     text, _ = prompts.render(
-        "glossary", profile=profile, context_ref="2:255", known={}, text="نص",
+        "glossary", profile=profile, source=source, context_ref="2:255", known={}, text="نص",
     )
     assert "- (none)" in text
 
 
-def test_missing_variable_is_a_hard_error(prompts, profile):
+def test_missing_variable_is_a_hard_error(prompts, profile, source):
     from jinja2 import UndefinedError
 
     with pytest.raises(UndefinedError):
-        prompts.render("translator", profile=profile)  # glossary/entry/chunk missing
+        prompts.render("translator", profile=profile, source=source)  # glossary/entry/chunk missing
+
+
+def test_source_profile_reaches_every_prompt(prompts, profile, source):
+    common = {"profile": profile, "source": source}
+    rendered = {
+        "translator": prompts.render(
+            "translator", glossary={}, entry=entry(), chunk=chunk(), **common
+        )[0],
+        "critic": prompts.render("critic", glossary={}, entry=entry(), chunk=chunk(), **common)[0],
+        "reviewer": prompts.render(
+            "reviewer", glossary={}, entry=entry(), chunk=chunk(), problems=[], **common
+        )[0],
+        "glossary": prompts.render(
+            "glossary", context_ref="2:255", known={}, text="نص", **common
+        )[0],
+    }
+    for name, text in rendered.items():
+        assert source["name"] in text, name
+    for name in ("translator", "critic", "reviewer"):
+        assert "والصواب" in rendered[name] and "﴿...﴾" in rendered[name], name
+
+
+def test_unknown_source_profile_fails_clearly(tmp_path):
+    from tafsir_flow.settings import load_source_profile
+
+    with pytest.raises(FileNotFoundError, match="nope"):
+        load_source_profile(tmp_path, "nope")
+    (tmp_path / "source").mkdir()
+    (tmp_path / "source" / "thin.yaml").write_text("name: thin\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="register"):
+        load_source_profile(tmp_path, "thin")

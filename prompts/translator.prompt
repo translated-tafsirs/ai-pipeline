@@ -22,6 +22,23 @@ Honorifics policy (apply consistently):
 - (empty — no honorifics were extracted for this passage)
 {% endfor %}
 
+# Source Reference ({{ source.name }})
+Register: {{ source.register }}
+
+Voice markers (who is speaking or holding a view):
+{% for m, meaning in source.markers.items() -%}
+- {{ m }}: {{ meaning }}
+{% endfor %}
+Chains of narrators: {{ source.isnad }}
+
+Notation in the source text:
+{% for mark, meaning in source.notation.items() -%}
+- {{ mark }}: {{ meaning }}
+{% endfor %}
+Terminology: {{ source.terminology }}
+
+Honorifics in the source: {{ source.honorifics }}
+
 # Glossary
 
 Use the following translations consistently whenever the corresponding Arabic term occurs in the same sense. Follow the target language's glossary policy above.

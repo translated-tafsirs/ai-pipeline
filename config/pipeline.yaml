@@ -11,6 +11,10 @@ loader:
   # Debug: first N passages only (null = all). CLI --limit overrides.
   limit: null
 
+# Conventions of the source text (profiles/source/<name>.yaml), shown to every
+# prompt next to the target-language profile.
+source_profile: classical-arabic
+
 chunker:
   # Chonkie RecursiveChunker with Arabic-aware sentence rules.
   chunk_chars: 900      # max characters per chunk

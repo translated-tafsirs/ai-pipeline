@@ -13,7 +13,7 @@ the steps themselves. ``README.md`` explains the whole design.
 """
 
 from tafsir_flow.flow import build_flow, run_pipeline
-from tafsir_flow.settings import TafsirFlowSettings, load_profile
+from tafsir_flow.settings import TafsirFlowSettings, load_profile, load_source_profile
 
 __version__ = "0.5.0"
 
@@ -21,6 +21,7 @@ __all__ = [
     "TafsirFlowSettings",
     "build_flow",
     "load_profile",
+    "load_source_profile",
     "run_pipeline",
     "__version__",
 ]

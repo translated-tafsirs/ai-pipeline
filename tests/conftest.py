@@ -11,7 +11,12 @@ import pytest
 from tafsir_flow.services.chunking import DocumentChunker
 from tafsir_flow.services.llm import LLMService
 from tafsir_flow.services.prompts import PromptLibrary
-from tafsir_flow.settings import ChunkerConfig, TafsirFlowSettings, load_profile
+from tafsir_flow.settings import (
+    ChunkerConfig,
+    TafsirFlowSettings,
+    load_profile,
+    load_source_profile,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -53,6 +58,11 @@ def prompts() -> PromptLibrary:
 @pytest.fixture
 def profile() -> dict:
     return load_profile(ROOT / "profiles", "en")
+
+
+@pytest.fixture
+def source() -> dict:
+    return load_source_profile(ROOT / "profiles", "classical-arabic")
 
 
 @pytest.fixture

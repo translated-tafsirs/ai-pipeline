@@ -195,6 +195,7 @@ and cache hits per step), `glossary/<language>.json`, and `checkpoint/`
 | `config/pipeline.yaml` | loader paths, chunk budget, glossary file and batch size, loop cap, checkpointing, LLM concurrency, output |
 | `config/llm.yaml` | LiteLLM router: logical names (`translator`, `critic`, `glossary`) → real providers, fallbacks, retries |
 | `profiles/<code>.yaml` | target-language style sheet: register, audience, honorifics, transliteration, verse-reference style |
+| `profiles/source/<name>.yaml` | how the source is written (chosen by `source_profile` in `pipeline.yaml`; default `classical-arabic`): voice markers such as قيل / والصواب, chains of narrators, notation (﴿﴾, `{15}`, `[سورة: n]`, bold, headings), technical terms, honorifics; shown to all four prompts as `source` |
 | `prompts/*.prompt` | one file per LLM step: YAML frontmatter (logical model, temperature, `response_model`) + Jinja2 body |
 
 Prompts render with Jinja2 `StrictUndefined`: a missing context variable is a

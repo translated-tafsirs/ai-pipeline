@@ -55,7 +55,7 @@ from tafsir_flow.nodes.numbers_node import NumberSourceNode
 from tafsir_flow.nodes.review import ReviewerNode
 from tafsir_flow.nodes.translate import TranslatorNode
 from tafsir_flow.services.prompts import PromptLibrary
-from tafsir_flow.settings import TafsirFlowSettings
+from tafsir_flow.settings import TafsirFlowSettings, load_source_profile
 
 
 def build_flow(
@@ -66,17 +66,18 @@ def build_flow(
 ) -> AsyncFlow:
     """Wire every node. Services are constructed by the caller and injected."""
     concurrency = settings.llm.max_concurrency
+    source = load_source_profile(settings.root / "profiles", settings.source_profile)
 
     loader = SourceLoaderNode(settings)
     chunker = ChunkerNode(settings)
-    glossary = GlossaryNode(llm, prompts, profile, settings)
+    glossary = GlossaryNode(llm, prompts, profile, source, settings)
     numbers_source = NumberSourceNode()
-    translator = TranslatorNode(llm, prompts, profile, concurrency)
-    critic = CriticNode(llm, prompts, profile, concurrency)
+    translator = TranslatorNode(llm, prompts, profile, source, concurrency)
+    critic = CriticNode(llm, prompts, profile, source, concurrency)
     check_terms = TerminologyCheckNode()
     check_numbers = NumbersCheckNode()
     aggregator = AggregatorNode(settings.review)
-    reviewer = ReviewerNode(llm, prompts, profile, concurrency)
+    reviewer = ReviewerNode(llm, prompts, profile, source, concurrency)
     exporter = ExporterNode(settings, llm)
 
     loader - "default" >> chunker

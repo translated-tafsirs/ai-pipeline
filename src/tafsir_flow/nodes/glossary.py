@@ -67,12 +67,14 @@ def make_batches(chunks: list[Chunk], batch_chars: int) -> list[Batch]:
 
 class GlossaryNode(AsyncNode):
     def __init__(
-        self, llm, prompts: PromptLibrary, profile: dict, settings: TafsirFlowSettings
+        self, llm, prompts: PromptLibrary, profile: dict, source: dict,
+        settings: TafsirFlowSettings
     ) -> None:
         super().__init__()
         self.llm = llm
         self.prompts = prompts
         self.profile = profile
+        self.source = source
         self.settings = settings
         self.path = settings.glossary_path(profile["code"])
 
@@ -88,8 +90,8 @@ class GlossaryNode(AsyncNode):
         async def extract(batch: Batch) -> list[TermPair]:
             def render(known: dict[str, str]) -> str:
                 text, _ = self.prompts.render(
-                    "glossary", profile=self.profile, context_ref=batch.context_ref,
-                    known=known, text=batch.text,
+                    "glossary", profile=self.profile, source=self.source,
+                    context_ref=batch.context_ref, known=known, text=batch.text,
                 )
                 return text
 

@@ -21,6 +21,9 @@ things in one pass:
    rendering; transliterate proper names ({{ profile.transliteration }}).
    Add a short note only when the choice is genuinely ambiguous.
 
+The source is {{ source.name }}: {{ source.register }}
+Terminology: {{ source.terminology }}
+
 Rules for the "arabic" field:
 - Copy the term exactly as it is spelled in the text (diacritics may be dropped).
 - Use the base form without attached conjunctions or prepositions

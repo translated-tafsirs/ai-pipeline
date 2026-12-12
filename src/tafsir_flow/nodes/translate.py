@@ -27,11 +27,14 @@ from tafsir_flow.store import Store
 
 
 class TranslatorNode(AsyncNode):
-    def __init__(self, llm, prompts: PromptLibrary, profile: dict, concurrency: int) -> None:
+    def __init__(
+        self, llm, prompts: PromptLibrary, profile: dict, source: dict, concurrency: int
+    ) -> None:
         super().__init__()
         self.llm = llm
         self.prompts = prompts
         self.profile = profile
+        self.source = source
         self.concurrency = concurrency
 
     async def prep_async(self, shared: dict) -> dict:
@@ -42,7 +45,7 @@ class TranslatorNode(AsyncNode):
 
         async def translate(chunk: Chunk) -> str:
             prompt, spec = self.prompts.render(
-                "translator", profile=self.profile,
+                "translator", profile=self.profile, source=self.source,
                 glossary=glossary.relevant(chunk.text),
                 entry={"context_ref": chunk.context_ref, "verses": chunk.verses},
                 chunk=chunk.as_prompt_dict(),

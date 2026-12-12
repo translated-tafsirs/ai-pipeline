@@ -92,6 +92,8 @@ class TafsirFlowSettings(BaseModel):
     checkpoint: CheckpointConfig = CheckpointConfig()
     llm: LLMConfig = LLMConfig()
     output: OutputConfig = OutputConfig()
+    # profiles/source/<name>.yaml: conventions of the source text (prompts' `source`)
+    source_profile: str = "classical-arabic"
 
     # filled by load(): absolute project root, used to resolve relative paths
     root: Path = Path(".")
@@ -145,4 +147,21 @@ def load_profile(profiles_dir: Path, code: str) -> dict:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or "code" not in data:
         raise ValueError(f"Profile {path} must be a mapping with a 'code' key")
+    return data
+
+
+def load_source_profile(profiles_dir: Path, name: str) -> dict:
+    """Load ``profiles/source/<name>.yaml`` — how the source text is written.
+
+    Injected into every .prompt template as ``source``. Needs the keys the
+    prompts read, so a missing one fails here, not halfway through a run.
+    """
+    path = profiles_dir / "source" / f"{name}.yaml"
+    if not path.exists():
+        raise FileNotFoundError(f"Unknown source profile '{name}' (expected {path})")
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    required = ("name", "register", "markers", "isnad", "notation", "terminology", "honorifics")
+    missing = [k for k in required if not isinstance(data, dict) or k not in data]
+    if missing:
+        raise ValueError(f"Source profile {path} is missing: {', '.join(missing)}")
     return data

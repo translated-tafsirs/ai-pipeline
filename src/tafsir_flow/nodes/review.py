@@ -31,11 +31,14 @@ class EmptyRevision(ValueError):
 
 
 class ReviewerNode(AsyncNode):
-    def __init__(self, llm, prompts: PromptLibrary, profile: dict, concurrency: int) -> None:
+    def __init__(
+        self, llm, prompts: PromptLibrary, profile: dict, source: dict, concurrency: int
+    ) -> None:
         super().__init__()
         self.llm = llm
         self.prompts = prompts
         self.profile = profile
+        self.source = source
         self.concurrency = concurrency
 
     async def prep_async(self, shared: dict) -> dict:
@@ -53,7 +56,7 @@ class ReviewerNode(AsyncNode):
         async def revise(item: tuple[Chunk, list[Problem]]) -> str:
             chunk, problems = item
             prompt, spec = self.prompts.render(
-                "reviewer", profile=self.profile,
+                "reviewer", profile=self.profile, source=self.source,
                 glossary=glossary.relevant(chunk.text),
                 entry={"context_ref": chunk.context_ref, "verses": chunk.verses},
                 chunk=chunk.as_prompt_dict(),

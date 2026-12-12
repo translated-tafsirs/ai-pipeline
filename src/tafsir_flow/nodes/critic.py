@@ -28,11 +28,14 @@ from tafsir_flow.store import Store
 
 
 class CriticNode(AsyncNode):
-    def __init__(self, llm, prompts: PromptLibrary, profile: dict, concurrency: int) -> None:
+    def __init__(
+        self, llm, prompts: PromptLibrary, profile: dict, source: dict, concurrency: int
+    ) -> None:
         super().__init__()
         self.llm = llm
         self.prompts = prompts
         self.profile = profile
+        self.source = source
         self.concurrency = concurrency
 
     async def prep_async(self, shared: dict) -> dict:
@@ -44,7 +47,7 @@ class CriticNode(AsyncNode):
 
         async def critique(chunk: Chunk) -> list[Problem]:
             prompt, spec = self.prompts.render(
-                "critic", profile=self.profile,
+                "critic", profile=self.profile, source=self.source,
                 glossary=glossary.relevant(chunk.text),
                 entry={"context_ref": chunk.context_ref, "verses": chunk.verses},
                 chunk=chunk.as_prompt_dict(),
