@@ -76,6 +76,20 @@ def contains_term(haystack: str, term: str) -> bool:
     lemma instead (``term_match.py``), because substrings of short Arabic
     terms are everywhere (``حد`` in ``حدثنا``).
     """
-    needle = normalize_term(term)
+    needle = _fold_latin(normalize_term(term))
     needle = _LEADING_ARTICLE.sub("", needle) or needle
-    return needle in normalize_term(haystack)
+    return needle in _fold_latin(normalize_term(haystack))
+
+
+# Transliteration marks: "tafsīr" also accepts "tafsir", "fatḥa" "fatha",
+# "ʿAbd Allāh" "Abd Allah". Only Latin letters are folded; Arabic and other
+# scripts are left as normalize_term made them.
+_TRANSLIT_SIGNS = re.compile(r"[ʿʾ‘’'`]")
+
+
+def _fold_latin(text: str) -> str:
+    decomposed = unicodedata.normalize("NFD", _TRANSLIT_SIGNS.sub("", text))
+    return unicodedata.normalize("NFC", "".join(
+        ch for i, ch in enumerate(decomposed)
+        if not (unicodedata.combining(ch) and i and decomposed[i - 1].isascii())
+    ))
