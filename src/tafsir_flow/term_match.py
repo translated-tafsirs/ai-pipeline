@@ -168,9 +168,13 @@ def _term_word_keys(word: str) -> frozenset[Key]:
     for form in candidates:
         bare = [
             a for a in _readings(form)
-            if all(a.get(k, "0") in _NO_CLITIC for k in _PROCLITICS)
+            if all(a.get(k, "0") in _NO_CLITIC for k in _PROCLITICS[1:])
+            and a.get("prc0", "0") in _NO_CLITIC | {"Al_det"}  # the article may be written
             and a.get("enc0", "0") in _NO_CLITIC  # dictionary form: no attached pronoun
         ]
+        # A term written with ال is read with the article: الباب is باب, not
+        # أَلْباب (the plural of لُبّ).
+        bare = [a for a in bare if a.get("prc0") == "Al_det"] or bare
         nominal = [a for a in bare if a["pos"] in _NOMINAL]
         if nominal or bare:
             found.append((form, nominal or bare, bool(nominal)))
@@ -244,6 +248,18 @@ class TermIndex:
                 taken[i] = True
             found.add(term_id)
         return found
+
+    def snippets(self, text: str, window: int = 8) -> dict[str, list[str]]:
+        """term id -> each place the term occurs in ``text`` (inside a longer
+        term too), as the term with up to ``window`` words on either side.
+        In text order; punctuation is not kept."""
+        words = _words(text)
+        matches = self._matches([word_keys(w) for w in words])
+        out: dict[str, list[str]] = defaultdict(list)
+        for (term_id, start), length in sorted(matches.items(), key=lambda m: (m[0][1], m[0][0])):
+            lo, hi = max(0, start - window), min(len(words), start + length + window)
+            out[term_id].append(" ".join(words[lo:hi]))
+        return dict(out)
 
     def find_all(self, text: str) -> set[str]:
         """The ids of the terms that occur in ``text``, inside a longer term too."""

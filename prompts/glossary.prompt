@@ -2,17 +2,15 @@
 name: glossary
 model: glossary
 temperature: 0.0
-response_model: Glossary
+response_model: FoundTerms
 ---
 List the terms in this tafsir passage that must be translated the same way everywhere in the book: technical terms of tafsir, hadith, law, theology, grammar and the Quranic sciences; names of people, places, groups and books; divine names.
 
-- Leave out ordinary words, verbs, Quran quotations, words used in their everyday sense, and words whose translation changes with context.
+- Leave out ordinary words, verbs, and Quran quotations.
 - List only words that appear in the passage, copied as written, without an attached و ف ب ل ك or pronoun.
-- Give each term one {{ profile.name }} translation that fits every passage, not only this one, following these rules:
-{{ profile.style }}
 {% if known -%}
-- These are already in the glossary; do not list them again:{% for ar, tr in known.items() %}
-  - {{ ar }} → {{ tr }}
+- These are already in the glossary; do not list them again:{% for ar in known %}
+  - {{ ar }}
 {%- endfor %}
 {% endif -%}
 - An empty list is a valid answer.

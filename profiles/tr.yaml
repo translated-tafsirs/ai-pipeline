@@ -20,6 +20,9 @@ fixed:
   الله: Allah
   الرحمن: Rahmân
   الرحيم: Rahîm
+  سنة:
+    - {translation: sünnet, when: "Peygamber'in uygulaması ya da konulmuş bir uygulama"}
+    - {translation: yıl, when: bir zaman süresi}
 style: |-
   - Use established Turkish Islamic terms and Turkish spellings of names. A term with no Turkish equivalent is written in DİA transliteration instead of translated.
   - No Arabic script, and no transliteration in parentheses after words.

@@ -27,7 +27,7 @@ from tafsir_flow.flow import run_pipeline
 from tafsir_flow.llm import EchoLLM
 from tafsir_flow.nodes._batch import StepFailed
 from tafsir_flow.prompts import PromptLibrary, PromptSpec
-from tafsir_flow.schemas import Critique, Glossary, TafsirTranslation
+from tafsir_flow.schemas import Critique, FoundTerms, TafsirTranslation, TermDecisions
 from tafsir_flow.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +51,8 @@ class CountingLLM:
     async def structured(self, spec, prompt, response_model):
         if self.fail_on and self.fail_on in prompt and response_model is TafsirTranslation:
             raise RuntimeError("provider error")
-        step = {Glossary: "glossary", TafsirTranslation: "translator", Critique: "critic"}
+        step = {FoundTerms: "glossary", TermDecisions: "glossary",
+                TafsirTranslation: "translator", Critique: "critic"}
         self.counts[step[response_model]] += 1
         if response_model is TafsirTranslation:
             self.translated.append(prompt)

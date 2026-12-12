@@ -12,7 +12,15 @@ from tafsir_flow.flow import run_pipeline
 from tafsir_flow.glossary_file import GlossaryError, GlossaryFile
 from tafsir_flow.llm import EchoLLM, _tafsir_source
 from tafsir_flow.nodes.glossary import make_batches
-from tafsir_flow.schemas import Chunk, Glossary, TafsirTranslation, TermPair
+from tafsir_flow.schemas import (
+    Chunk,
+    FoundTerms,
+    Sense,
+    TafsirTranslation,
+    TermDecision,
+    TermDecisions,
+    TermPair,
+)
 from tafsir_flow.store import Store
 
 # ------------------------------------------------------------ the file
@@ -24,7 +32,7 @@ def test_add_is_add_only_and_merges_diacritic_variants():
     # same term without diacritics, different proposed translation: ignored
     assert g.add([TermPair(arabic="الرحمن", translation="the Compassionate")], "b") == 0
     (entry,) = g.entries.values()
-    assert entry.translation == "the Most Merciful"
+    assert entry.translations == ["the Most Merciful"]
     assert entry.sources == ["a", "b"]
 
 
@@ -110,19 +118,27 @@ TERMS = {
 
 
 class TermLLM(EchoLLM):
-    """Echo LLM whose glossary step 'finds' the TERMS present in its batch."""
+    """Echo LLM whose glossary step 'finds' the TERMS present in its batch
+    and decides them as TERMS says."""
 
     def __init__(self) -> None:
         super().__init__()
         self.glossary_calls = 0
+        self.decide_prompts: list[str] = []
         self.translator_prompts: list[str] = []
 
     async def structured(self, spec, prompt, response_model):
-        if response_model is Glossary:
+        if response_model is FoundTerms:
             self.glossary_calls += 1
             text = _tafsir_source(prompt)
-            return Glossary(terms=[TermPair(arabic=ar, translation=tr)
-                                   for ar, tr in TERMS.items() if ar in text])
+            return FoundTerms(terms=[ar for ar in TERMS if ar in text])
+        if response_model is TermDecisions:
+            self.glossary_calls += 1
+            self.decide_prompts.append(prompt)
+            return TermDecisions(terms=[
+                TermDecision(arabic=ar, senses=[Sense(translation=tr)])
+                for ar, tr in TERMS.items() if f'arabic="{ar}"' in prompt
+            ])
         if response_model is TafsirTranslation:
             self.translator_prompts.append(prompt)
         return await super().structured(spec, prompt, response_model)
@@ -161,7 +177,7 @@ def test_hand_edit_is_kept_and_retranslates_only_affected_chunks(settings, promp
     _run(settings, prompts, profile, TermLLM())
     path = settings.output.dir / "glossary" / "en.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    data["entries"]["الصراط المستقيم"]["translation"] = "the Upright Path"
+    data["entries"]["الصراط المستقيم"]["senses"][0]["translation"] = "the Upright Path"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
     llm = TermLLM()

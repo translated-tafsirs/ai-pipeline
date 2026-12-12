@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass, field
 from loguru import logger
 from pocketflow import AsyncNode
 
+from tafsir_flow.nodes.check import senses_used
 from tafsir_flow.passages import join_translation
 from tafsir_flow.qul_tafsir import AyahCollection
 from tafsir_flow.schemas import Chunk, Passage, Problem
@@ -89,6 +90,7 @@ class ExporterNode(AsyncNode):
             "passages": shared[Store.PASSAGES],
             "chunks_by_id": shared[Store.CHUNKS_BY_ID],
             "open_problems": shared.get(Store.LAST_PROBLEMS, []),
+            "glossary": shared[Store.GLOSSARY],
         }
 
     async def exec_async(self, prep: dict) -> tuple[RunSummary, dict]:
@@ -128,7 +130,11 @@ class ExporterNode(AsyncNode):
         review_path = out_dir / f"{summary.translated_source_name}_review.json"
         review_path.write_text(
             json.dumps(
-                {"version": REVIEW_FORMAT_VERSION, "passages": review},
+                {
+                    "version": REVIEW_FORMAT_VERSION,
+                    "passages": review,
+                    "sense_choices": sense_choices(passages, by_passage, prep["glossary"]),
+                },
                 ensure_ascii=False, indent=2,
             ),
             encoding="utf-8",
@@ -183,3 +189,26 @@ def review_entries(
             }
         )
     return entries
+
+
+def sense_choices(
+    passages: list[Passage], chunks_by_passage: dict[str, list[Chunk]], glossary
+) -> list[dict]:
+    """Where a glossary term with several senses occurs, which sense the
+    translation used (found in the output by the code, not asked of the
+    model), so a reviewer can check the pick. In source order."""
+    choices = []
+    for passage in passages:
+        for chunk in sorted(chunks_by_passage.get(passage.passage_id, []), key=lambda c: c.index):
+            for entry in glossary.occurring(chunk.text):
+                if len(entry.translations) < 2:
+                    continue
+                choices.append({
+                    "group_key": passage.group_key,
+                    "chunk_id": chunk.chunk_id,
+                    "arabic": entry.arabic,
+                    "senses": [s.model_dump() for s in entry.senses],
+                    "used": senses_used(chunk.translation, entry),
+                })
+    return choices
+

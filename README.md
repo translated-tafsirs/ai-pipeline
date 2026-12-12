@@ -8,7 +8,7 @@ agentic review loop, and **resumable runs**: every LLM result is recorded,
 so an interrupted or re-configured run never pays twice for the same work.
 
 ```
-load → chunk → glossary (find + translate terms, saved to a file)
+load → chunk → glossary (find terms per passage, decide them for the book, saved to a file)
      → translate → critique
      → terminology check → number check → sanity check
      → aggregate ──fix──▶ review ──recheck──▶ critique   (loop while a major problem is open, max_iterations rounds)
@@ -60,11 +60,34 @@ The store is never saved; resuming works through the result cache (§4).
 
 ## 3. The glossary (`glossary_file.py`, `nodes/glossary.py`)
 
-One LLM call per **batch** of chunks (consecutive chunks of one passage, up
-to `glossary.batch_chars`, 10,500 by default) both *finds* the significant
-terms and *translates* them (`prompts/glossary.prompt`). Each call is told
-which terms in its batch are already in the glossary, so it only returns
-new ones.
+The glossary step works in three parts:
+
+1. **Find.** One LLM call per **batch** of chunks (consecutive chunks of one
+   passage, up to `glossary.batch_chars`, 10,500 by default) lists the
+   batch's new terms, in Arabic only (`prompts/glossary.prompt`). Each call
+   is told which terms in its batch are already in the glossary. CAMeL Tools
+   drops terms that are not in the text or are not noun phrases.
+2. **Places.** The same term proposed by several batches is one candidate.
+   The code finds every place it occurs in the run's text, by lemma and
+   vowel marks, and keeps the count and up to `glossary.contexts` (5)
+   places spread over the text.
+3. **Decide.** One call per `glossary.decide_terms` (20) candidates decides
+   each term's translation from those places
+   (`prompts/glossary_decide.prompt`). Where the places show different
+   senses, the term gets one translation per sense, each with a note on
+   when it applies; an ordinary word is left out. A term's translation is
+   so chosen from the whole run, not from the one passage that first
+   mentioned it.
+
+**Senses.** باب is "chapter" in a heading and "category" in من باب. A prompt
+shows such a term with every sense (`chapter (a heading) | category (من
+باب: …)`) and the translator picks; the terminology check accepts any of
+them; the review file's `sense_choices` lists which one each passage used
+(found in the output by the code), so a reviewer can check the pick. Where
+vowel marks or the lemma already tell the senses apart (سُنَّة, سَنَة), the
+matcher separates them; where a fixed phrase does (يوم الدين), a longer
+entry wins. A profile's `fixed` entry can list senses too
+(`سنة: [{translation: sunnah, when: …}, {translation: year, when: …}]`).
 
 The glossary is a JSON file, `output/glossary/<language>.json` by default
 (`glossary.path`). Every run reads it first, and it is saved — atomically,
@@ -73,7 +96,9 @@ translates with one complete glossary. Point several tafsirs at the same
 file and they share their terminology.
 
 * **Add-only.** The pipeline never changes an existing entry. To fix a
-  translation, edit the file; your version is kept and used.
+  translation or add a sense, edit the file; your version is kept and used.
+  A version 1 file (one `"translation"` per entry) still loads, as one
+  sense per entry, and is saved as version 2 (`"senses": [...]`).
 * **To drop a term,** set `"ignore": true` on it. Deleting the entry would
   let the next run add it back.
 * Entries are keyed by the normalized Arabic (no diacritics), so variants
@@ -232,7 +257,7 @@ review, glossary size, LLM calls and cache hits per step), `glossary/<language>.
 | File | Shape |
 |---|---|
 | `<name>.json` | QUL grouped tafsir JSON, same keys and ayah ranges as the source, translated `text` |
-| `<name>_review.json` | `{"version": 1, "passages": [entry, ...]}`, passages in source order (below) |
+| `<name>_review.json` | `{"version": 1, "passages": [entry, ...], "sense_choices": [...]}`, passages in source order (below) |
 | `glossary/<language>.json` | the glossary (§3); hand-editable, `"ignore": true` drops a term |
 | `run_report.json` | summary of the run, for humans and dashboards |
 
@@ -255,6 +280,11 @@ or a *major* problem was still open after the last review round. Each entry:
   ]
 }
 ```
+
+`sense_choices` has one item per chunk in which a glossary term with
+several senses occurs: `{"group_key", "chunk_id", "arabic", "senses":
+[{"translation", "when"}], "used": [translations found in the output]}`.
+An empty `used` means no listed sense was used there.
 
 `group_key` and `ayah_keys` match the keys in `<name>.json`, so a review
 item points straight at the passage to edit. `version` goes up only when an
@@ -389,7 +419,12 @@ literally cannot return the wrong shape.
   uncertainty naming the glossary rendering (the terminology check then
   leaves it to the reviewer); equal-length glossary matches resolved the
   same way on every run (they were in set order, so a rerun could change a
-  prompt and miss the cache); case forms of one term merged.
+  prompt and miss the cache); case forms of one term merged. Then: a
+  book-level glossary step (find per passage, decide each term once from
+  the places it occurs in the whole run) and glossary terms with several
+  senses, each with when it applies (glossary file version 2; the review
+  file's `sense_choices`); a term written with ال read with the article
+  (الباب is باب, not أَلْباب).
 * **0.5.0** — one LLM step finds and translates glossary terms (GLiNER
   removed) into a persistent, hand-editable glossary file; resuming through
   a content-addressed result cache instead of store snapshots (harmless

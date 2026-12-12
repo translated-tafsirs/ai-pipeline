@@ -48,10 +48,19 @@ def test_reviewer_prompt_renders_with_problems(prompts, profile, source):
 def test_glossary_prompt_renders(prompts, profile, source):
     text, spec = prompts.render(
         "glossary", profile=profile, source=source, context_ref="2:255",
-        known={"موسى": "Moses"}, text="قال موسى لقومه.",
+        known=["موسى"], text="قال موسى لقومه.",
     )
-    assert spec.response_model_name == "Glossary" and spec.model == "glossary"
-    assert "موسى → Moses" in text and "قال موسى لقومه." in text
+    assert spec.response_model_name == "FoundTerms" and spec.model == "glossary"
+    assert "  - موسى" in text and "قال موسى لقومه." in text
+    assert "Moses" not in text  # finding only: translations are decided later
+
+
+def test_glossary_decide_prompt_shows_each_term_with_its_places(prompts, profile, source):
+    terms = [{"arabic": "باب", "count": 2, "places": ["باب ما جاء في", "فهو من باب الملك"]}]
+    text, spec = prompts.render("glossary_decide", profile=profile, source=source, terms=terms)
+    assert spec.response_model_name == "TermDecisions" and spec.model == "glossary"
+    assert '<term arabic="باب" occurs="2">' in text
+    assert "- فهو من باب الملك" in text and "English" in text
 
 
 def test_glossary_prompt_without_known_terms(prompts, profile, source):

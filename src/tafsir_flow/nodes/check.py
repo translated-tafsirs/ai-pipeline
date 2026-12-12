@@ -89,15 +89,21 @@ def compare_numbers(source: NumberFacts, target: NumberFacts) -> list[str]:
     return problems
 
 
-def _departure_recorded(chunk, glossary, arabic_term: str, translation: str) -> bool:
+def senses_used(translation: str, entry) -> list[str]:
+    """The entry's translations that occur in ``translation``."""
+    return [t for t in entry.translations if contains_term(translation, t)]
+
+
+def _departure_recorded(chunk, glossary, entry) -> bool:
     """Whether the translator recorded an uncertainty about this very term:
-    one whose Arabic contains it and whose reason or alternatives name the
+    one whose Arabic contains it and whose reason or alternatives name a
     glossary translation it departs from. An uncertainty about another word
     of the same phrase does not excuse the term."""
     for u in chunk.uncertainties:
-        if arabic_term not in glossary.relevant(u.arabic):
+        if entry.arabic not in glossary.relevant(u.arabic):
             continue
-        if contains_term(" ".join([u.reason, *u.alternatives]), translation):
+        said = " ".join([u.reason, *u.alternatives])
+        if any(contains_term(said, t) for t in entry.translations):
             return True
     return False
 
@@ -120,22 +126,23 @@ class TerminologyCheckNode(AsyncNode):
         for chunk in prep["chunks"]:
             if not chunk.translation.strip():
                 continue
-            for arabic_term, translation in glossary.relevant(chunk.text).items():
-                if contains_term(chunk.translation, translation):
-                    continue
-                if _departure_recorded(chunk, glossary, arabic_term, translation):
+            for entry in glossary.occurring(chunk.text):
+                if senses_used(chunk.translation, entry):
+                    continue  # any sense will do; the translator picks
+                if _departure_recorded(chunk, glossary, entry):
                     continue  # translated by its sense here on purpose: the reviewer decides
+                shown = " or ".join(f"'{t}'" for t in entry.translations)
                 problems.append(
                     Problem(
                         chunk_id=chunk.chunk_id,
                         kind="terminology",
                         severity="major",
-                        quote=translation,
+                        quote=entry.translations[0],
                         explanation=(
-                            f"Glossary binds '{arabic_term}' to '{translation}', "
+                            f"Glossary binds '{entry.arabic}' to {shown}, "
                             f"but the translation does not use it here."
                         ),
-                        suggestion=f"Use '{translation}' for '{arabic_term}'.",
+                        suggestion=f"Use {shown} for '{entry.arabic}'.",
                     )
                 )
         return problems

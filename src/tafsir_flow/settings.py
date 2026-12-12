@@ -40,8 +40,10 @@ class ChunkerConfig(BaseModel):
 class GlossaryConfig(BaseModel):
     """The persistent glossary (glossary_file.py, nodes/glossary.py).
 
-    One LLM call per batch of chunks both finds the terms and translates
-    them; new terms are added to a JSON file that every run reads first.
+    One LLM call per batch of chunks finds the new terms; then one call per
+    group of terms decides their translations (and senses) from the places
+    they occur in the whole run. New terms are added to a JSON file that
+    every run reads first.
     """
 
     # None -> <output.dir>/glossary/<profile code>.json. "{language}" in a
@@ -49,6 +51,9 @@ class GlossaryConfig(BaseModel):
     path: Path | None = None
     # one glossary call covers consecutive chunks of a passage up to this size
     batch_chars: int = Field(default=10500, ge=500)
+    # terms decided per call, and places of each term shown to that call
+    decide_terms: int = Field(default=20, ge=1)
+    contexts: int = Field(default=5, ge=1)
 
 
 class ReviewConfig(BaseModel):

@@ -53,7 +53,8 @@ def test_turkish_profile_loads_and_renders_every_prompt(prompts, source):
         ("translator", {"glossary": {}, "entry": entry, "chunk": chunk}),
         ("critic", {"glossary": {}, "entry": entry, "chunk": chunk}),
         ("reviewer", {"glossary": {}, "entry": entry, "chunk": chunk, "problems": []}),
-        ("glossary", {"context_ref": "15:87", "known": {}, "text": "قال ابن عباس."}),
+        ("glossary_decide", {"terms": [{"arabic": "ابن عباس", "count": 1,
+                                        "places": ["قال ابن عباس"]}]}),
     ]:
         text, _ = prompts.render(name, profile=tr, source=source, **extra)
         assert "Turkish" in text

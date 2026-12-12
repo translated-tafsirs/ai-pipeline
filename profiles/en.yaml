@@ -13,8 +13,8 @@ honorifics:
   "رحمه الله": "may Allah have mercy on him"
 # Fixed renderings, added to the glossary at the start of every run. Like
 # any glossary term, a prompt sees one only when the word occurs in its
-# passage. Untranslated terms are in IJMES transliteration. سنة is left out:
-# it is also "year".
+# passage. Untranslated terms are in IJMES transliteration. A term with
+# several senses lists each with when it applies; the translator picks.
 fixed:
   الله: Allah
   الرحمن: All-Merciful
@@ -27,6 +27,9 @@ fixed:
   إسناد: isnād
   إجماع: ijmāʿ
   إيمان: īmān
+  سنة:
+    - {translation: sunnah, when: "the Prophet's practice, or a practice laid down"}
+    - {translation: year, when: a period of time}
 style: |-
   - Use English words wherever English has them (prayer, disbelief, recitation); transliterate a term only when English has no equivalent.
   - No Arabic script, and no transliteration in parentheses after words.

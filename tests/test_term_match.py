@@ -124,21 +124,16 @@ def test_glossary_step_vets_the_models_terms():
         "مالك يوم الدين أي مالك يوم القيامة. وفي هذا توفيق بين الدين والدنيا. "
         "ويقيمون الصلاة والذين آمنوا"
     )
-    proposed = {
-        "مالك يوم الدين": "Master of the Day of Judgment",
-        "يوم الدين": "Day of Judgment",  # inside a longer term: kept
-        "توحيد": "tawḥīd",  # associated with توفيق, not in the text
-        "الضالون": "those astray",  # not in the passage
-        "آمنوا": "believed",  # a verb
-        "الذين": "those who",  # a relative pronoun
-        "الصلاة": "prayer (ṣalāh)",  # gloss in parentheses
-    }
-    kept = vet_terms([TermPair(arabic=a, translation=t) for a, t in proposed.items()], text)
-    assert {t.arabic: t.translation for t in kept} == {
-        "مالك يوم الدين": "Master of the Day of Judgment",
-        "يوم الدين": "Day of Judgment",
-        "الصلاة": "prayer",
-    }
+    proposed = [
+        "مالك يوم الدين",
+        "يوم الدين",  # inside a longer term: kept
+        "توحيد",  # associated with توفيق, not in the text
+        "الضالون",  # not in the passage
+        "آمنوا",  # a verb
+        "الذين",  # a relative pronoun
+        "الصلاة",
+    ]
+    assert vet_terms(proposed, text) == ["مالك يوم الدين", "يوم الدين", "الصلاة"]
 
 
 def test_same_lemmas_are_one_glossary_entry():
@@ -164,3 +159,10 @@ def test_equal_matches_resolve_the_same_way_every_time():
     # which changes between runs, because it is part of the prompt.
     index = TermIndex({"b": "المؤمنين", "a": "الْمُؤْمِنُونَ"})
     assert index.find("وما هم بالمؤمنين") == {"a"}
+
+
+def test_a_term_written_with_the_article_is_read_with_it():
+    # الباب has a bare reading أَلْباب (plural of لُبّ, "minds"); as a term
+    # it is باب with the article.
+    assert found("الباب", "باب ما جاء في التفسير")
+    assert found("الْبَاب", "فهو من باب الملك")
