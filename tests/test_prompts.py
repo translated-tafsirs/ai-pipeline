@@ -51,14 +51,14 @@ def test_glossary_prompt_renders(prompts, profile, source):
         known={"موسى": "Moses"}, text="قال موسى لقومه.",
     )
     assert spec.response_model_name == "Glossary" and spec.model == "glossary"
-    assert "موسى -> Moses" in text and "قال موسى لقومه." in text
+    assert "موسى → Moses" in text and "قال موسى لقومه." in text
 
 
 def test_glossary_prompt_without_known_terms(prompts, profile, source):
     text, _ = prompts.render(
         "glossary", profile=profile, source=source, context_ref="2:255", known={}, text="نص",
     )
-    assert "- (none)" in text
+    assert "already in the glossary" not in text
 
 
 def test_missing_variable_is_a_hard_error(prompts, profile, source):
@@ -68,7 +68,7 @@ def test_missing_variable_is_a_hard_error(prompts, profile, source):
         prompts.render("translator", profile=profile, source=source)  # glossary/entry/chunk missing
 
 
-def test_source_profile_reaches_every_prompt(prompts, profile, source):
+def test_source_profile_reaches_translator_critic_reviewer(prompts, profile, source):
     common = {"profile": profile, "source": source}
     rendered = {
         "translator": prompts.render(
@@ -77,9 +77,6 @@ def test_source_profile_reaches_every_prompt(prompts, profile, source):
         "critic": prompts.render("critic", glossary={}, entry=entry(), chunk=chunk(), **common)[0],
         "reviewer": prompts.render(
             "reviewer", glossary={}, entry=entry(), chunk=chunk(), problems=[], **common
-        )[0],
-        "glossary": prompts.render(
-            "glossary", context_ref="2:255", known={}, text="نص", **common
         )[0],
     }
     for name, text in rendered.items():
@@ -95,5 +92,5 @@ def test_unknown_source_profile_fails_clearly(tmp_path):
         load_source_profile(tmp_path, "nope")
     (tmp_path / "source").mkdir()
     (tmp_path / "source" / "thin.yaml").write_text("name: thin\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="register"):
+    with pytest.raises(ValueError, match="notes"):
         load_source_profile(tmp_path, "thin")

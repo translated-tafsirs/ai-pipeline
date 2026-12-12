@@ -143,7 +143,7 @@ def test_glossary_is_built_saved_and_used_by_the_translator(settings, prompts, p
     assert shared[Store.RUN_REPORT]["glossary_terms_added"] == 3
     # the translator sees exactly its own chunk's terms
     fatiha_4 = next(p for p in llm.translator_prompts if "مالك يوم الدين أي" in p)
-    assert "مالك يوم الدين -> Master of the Day of Judgment" in fatiha_4
+    assert "مالك يوم الدين → Master of the Day of Judgment" in fatiha_4
     assert "the Straight Path" not in fatiha_4
 
 

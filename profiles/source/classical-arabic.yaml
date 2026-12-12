@@ -1,69 +1,9 @@
-# Source-language profile: classical Arabic tafsir.
-# Injected into every .prompt template as `source` (next to `profile`, the
-# target language). Chosen with `source_profile:` in config/pipeline.yaml.
-# Covers the conventions of the QUL tafsirs in tafsirs/ after Markdown
-# conversion (see src/tafsir_flow/markdown.py).
+# How classical Arabic tafsir is written, shown to the translator, critic and
+# reviewer as `source`. Only what changes the translation.
 
-code: classical-arabic
 name: classical Arabic tafsir
-register: >-
-  Classical scholarly Arabic (fusha) that interleaves Quranic quotations,
-  hadith reports with their chains of narrators, statements of the
-  Companions and Successors (athar), earlier exegetes' opinions, and
-  grammatical, rhetorical and legal analysis.
-
-# Phrases that tell whose voice a sentence is in. Getting these wrong
-# changes who holds a view, so they are listed for translator and critic.
-markers:
-  "قوله تعالى / وقوله / قوله": >-
-    introduces the Quranic words being explained; keep the quoted words
-    distinct from the commentary that follows
-  "قيل / وقيل / ويقال / وقال بعضهم": >-
-    a reported or secondary view ("it was said", "some said"); never present
-    it as the author's own position
-  "والصواب / والصحيح / والراجح / والأولى": >-
-    the author's own preferred view ("the correct view is", "the stronger
-    view is"); keep that strength, neither weaker nor stronger
-  "قال أبو جعفر": >-
-    al-Tabari (Abu Ja'far) speaking in his own voice, as opposed to the
-    reports he quotes
-  "أي / يعني": >-
-    an explanatory gloss ("that is", "meaning"); not a new claim
-
-isnad: >-
-  حدثنا / حدثني (narrated to us / to me), أخبرنا
-  (informed us), عن (from), قال (said). Inside a chain, ثنا abbreviates
-  حدثنا and أنا abbreviates أخبرنا (elsewhere أنا is the pronoun "I").
-  Keep every narrator, in order, with names transliterated consistently; do
-  not merge, drop or reorder links unless the source abbreviates them.
-  Numbered reports (for example "٢٤٧- حدثني ...") keep their number.
-
-# Notation that survives the HTML -> Markdown conversion.
-notation:
-  "﴿...﴾": Quran quotation; translate faithfully and mark it as a quotation
-  "(٧٠) inside ﴿...﴾": the ayah number at the end of a quoted verse
-  "{15} or {الحمد لله}": >-
-    in as-Saadi, braces hold either the number of the verse being explained
-    or a quoted phrase of it
-  "[الْحِجْرِ: ٨٧]": >-
-    verse citation (surah name: ayah number); keep it as a bracketed
-    citation in the same place, following the target profile's
-    verse-reference rule, with the same numbers
-  "[...] (other)": editor's insertion into the text; translate it and keep the brackets
-  "« »": quotation marks of the source; render as ordinary quotation marks
-  "**...**": the phrase being explained (Ibn Uthaymeen); keep the bold
-  "# heading": section heading; keep it as a heading at the same level
-  digits: >-
-    sources use both Arabic-Indic (٠١٢٣٤٥٦٧٨٩) and Western digits; every
-    number must keep its value
-
-terminology: >-
-  Technical terms of grammar (مبتدأ، خبر، محذوف، معطوف، تقدير، حال، تمييز),
-  rhetoric (مجاز، كناية، استعارة) and usul/tafsir (ناسخ ومنسوخ، عام وخاص،
-  مطلق ومقيد، سبب النزول، قراءة) carry precise meanings: translate them as
-  terms, never as loose paraphrase.
-
-honorifics: >-
-  تعالى، عز وجل، سبحانه، ﷺ / صلى الله عليه وسلم، عليه السلام، رضي الله عنه
-  (عنها، عنهما، عنهم)، رحمه الله: render every occurrence according to the
-  target profile's honorifics policy; never drop one.
+notes: |-
+  - Keep who holds each view: قيل / وقيل ("it was said") is a reported view, never the author's own; والصواب / والصحيح ("the correct view") is the author's preference, keep its strength.
+  - Chains of narrators: keep every narrator, in order. حدثنا "narrated to us", أخبرنا "informed us", عن "from"; inside a chain ثنا is حدثنا and أنا is أخبرنا. Keep report numbers.
+  - ﴿...﴾ is a Quran quotation: translate it faithfully and mark it as a quotation.
+  - Keep editors' [...] brackets, "#" headings and **bold**.

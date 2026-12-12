@@ -4,43 +4,27 @@ model: critic
 temperature: 0.0
 response_model: Critique
 ---
-You are a meticulous reviewer of Islamic-studies translations (Arabic -> {{ profile.name }}).
-Find concrete, verifiable problems in the translation below. Do not invent stylistic
-nitpicks; every problem must quote the exact offending span from the translation.
+Check this {{ profile.name }} translation of {{ source.name }} against the Arabic. Report only concrete problems, each quoting the exact span from the translation:
 
-Check for:
-1. Faithfulness: added, dropped, or distorted meanings vs the Arabic source.
-2. Terminology: glossary terms not used, or used inconsistently with the glossary.
-3. Numbers and references: any changed, missing, or invented number, date, or
-   verse reference (source and Quran context are authoritative).
-4. Honorifics: mishandled honorifics such as ﷺ or عليه السلام (policy: {{ profile.honorifics }}).
-5. Register and style: violations of "{{ profile.register }}" or the style notes
-   ({{ profile.style_notes }}).
-6. Voice and attribution: a reported view rendered as the author's own (or the
-   reverse), a weakened or strengthened preference, or a narrator dropped,
-   merged or reordered in a chain.
-7. Source notation: Quran quotations, verse citations, headings or bold not
-   carried over as described below.
+- meaning added, dropped or changed; a reported view given as the author's own, or the reverse; a narrator dropped or reordered;
+- a number or verse citation changed, missing or added;
+- a broken rule below.
 
-Source conventions ({{ source.name }}):
-{% for m, meaning in source.markers.items() -%}
-- {{ m }}: {{ meaning }}
-{% endfor %}
-- Chains of narrators: {{ source.isnad }}
-{% for mark, meaning in source.notation.items() -%}
-- {{ mark }}: {{ meaning }}
-{% endfor %}
-
-Glossary for reference:
-{% for ar, tr in glossary.items() -%}
-- {{ ar }} -> {{ tr }}
-{% else -%}
-- (empty)
-{% endfor %}
-
-Context: the passage comments on Quran {{ entry.context_ref }}.
+Rules the translation must follow:
+{{ profile.style }}
+{{ source.notes }}
+- Honorifics: {% for ar, tr in profile.honorifics.items() %}{{ ar }} → {{ tr }}{{ "; " if not loop.last }}{% endfor %}.
+{% if profile.keep -%}
+- Left untranslated, in italics: {{ profile.keep | join(", ") }}.
+{% endif -%}
+{% if glossary -%}
+- Glossary:{% for ar, tr in glossary.items() %}
+  - {{ ar }} → {{ tr }}
+{%- endfor %}
+{% endif %}
+The passage comments on Quran {{ entry.context_ref }}:
 <verses>
-{{ entry.verses or "(Quran text not provided)" }}
+{{ entry.verses or "(not provided)" }}
 </verses>
 
 <arabic_source>

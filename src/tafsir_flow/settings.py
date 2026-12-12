@@ -141,10 +141,7 @@ def _resolve(path: Path, root: Path) -> Path:
 # Every key the prompts read from a target profile. ``code`` is an ISO 639-1
 # language code ("en", "zh", "ur"; "pt-BR" is fine): it names the glossary
 # and output files.
-PROFILE_KEYS = (
-    "code", "name", "register", "audience", "honorifics", "transliteration",
-    "verse_references", "diacritics", "glossary", "style_notes",
-)
+PROFILE_KEYS = ("code", "name", "register", "honorifics", "keep", "style")
 
 
 def load_profile(profiles_dir: Path, code: str) -> dict:
@@ -173,7 +170,7 @@ def load_source_profile(profiles_dir: Path, name: str) -> dict:
     if not path.exists():
         raise FileNotFoundError(f"Unknown source profile '{name}' (expected {path})")
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    required = ("name", "register", "markers", "isnad", "notation", "terminology", "honorifics")
+    required = ("name", "notes")
     missing = [k for k in required if not isinstance(data, dict) or k not in data]
     if missing:
         raise ValueError(f"Source profile {path} is missing: {', '.join(missing)}")
