@@ -234,7 +234,7 @@ review, glossary size, LLM calls and cache hits per step), `glossary/<language>.
 | File | Shape |
 |---|---|
 | `<name>.json` | QUL grouped tafsir JSON, same keys and ayah ranges as the source, translated `text` |
-| `<name>_review.json` | `{"passages": [entry, ...]}` in source order (below) |
+| `<name>_review.json` | `{"version": 1, "passages": [entry, ...]}`, passages in source order (below) |
 | `glossary/<language>.json` | the glossary (§3); hand-editable, `"ignore": true` drops a term |
 | `run_report.json` | summary of the run, for humans and dashboards |
 
@@ -259,7 +259,9 @@ or a *major* problem was still open after the last review round. Each entry:
 ```
 
 `group_key` and `ayah_keys` match the keys in `<name>.json`, so a review
-item points straight at the passage to edit.
+item points straight at the passage to edit. `version` goes up only when an
+existing field changes meaning or is removed (adding a field keeps it), so
+the review server can refuse a file it does not understand.
 
 ## 7. Configuration
 
@@ -312,7 +314,14 @@ literally cannot return the wrong shape.
 3. **A shared glossary has a cost**: when a later book adds terms that also
    occur in an earlier book, re-running the earlier book re-translates the
    chunks containing those terms (that is what keeps them consistent).
-4. **No budget guard** — set a LiteLLM `max_budget` before large runs.
+4. **No budget guard in the code.** Run on the free tier with **billing
+   disabled** on the Google Cloud project behind your API key: then a
+   request over the free limits is refused (HTTP 429), never charged. A
+   step whose daily quota runs out stops; everything finished is recorded
+   (§4), so running again after the quota resets continues where it
+   stopped. Free limits are per project, not per key, and reset at
+   midnight Pacific time; check them on the project's rate-limit page in
+   AI Studio.
 
 ## 10. Vendored code
 
